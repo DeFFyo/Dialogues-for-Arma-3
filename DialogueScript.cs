@@ -48,9 +48,10 @@ namespace ArmaDialogueEditor
 
     internal static class DialogueScript
     {
-        internal static SyntaxError Parse(string source, out List<Reply> replies)
+        internal static List<SyntaxError> Parse(string source, out List<Reply> replies)
         {
             replies = new List<Reply>();
+            var errors = new List<SyntaxError>();
             using (var reader = new StringReader(source))
             {
                 int lineNumber = 0;
@@ -59,42 +60,9 @@ namespace ArmaDialogueEditor
                 while ((line = reader.ReadLine()) != null)
                 {
                     lineNumber++;
-                    int start = 0;
-                    while (start < line.Length)
-                    {
-                        while (start < line.Length && char.IsWhiteSpace(line[start]))
-                            start++;
-                        if (start == line.Length || line.IndexOf("//", start, StringComparison.Ordinal) == start)
-                            break;
-
-                        int separator = start;
-                        while (separator < line.Length && line[separator] != ':' && line[separator] != ';')
-                            separator++;
-                        if (separator == line.Length || line[separator] == ';')
-                            return Error(offset, lineNumber, start, separator, "Между актёром и текстом нужно двоеточие.");
-
-                        string actor = line.Substring(start, separator - start).TrimEnd();
-                        if (actor.Length == 0)
-                            return Error(offset, lineNumber, start, separator + 1, "Укажите имя актёра.");
-
-                        int end = separator + 1;
-                        var text = new StringBuilder();
-                        while (end < line.Length && line[end] != ';')
-                        {
-                            if (line[end] == '\\' && end + 1 < line.Length &&
-                                (line[end + 1] == ';' || line[end + 1] == '\\'))
-                                end++;
-                            text.Append(line[end++]);
-                        }
-                        string message = text.ToString().Trim();
-                        if (message.Length == 0)
-                            return Error(offset, lineNumber, start, end + 1, "Введите текст реплики после двоеточия.");
-                        if (end == line.Length)
-                            return Error(offset, lineNumber, start, end, "Завершите реплику точкой с запятой.");
-
-                        replies.Add(new Reply(actor, message));
-                        start = end + 1;
-                    }
+                    SyntaxError error = ParseLine(line, lineNumber, offset, replies);
+                    if (error != null)
+                        errors.Add(error);
 
                     offset += line.Length;
                     if (offset < source.Length && source[offset] == '\r')
@@ -102,6 +70,47 @@ namespace ArmaDialogueEditor
                     if (offset < source.Length && source[offset] == '\n')
                         offset++;
                 }
+            }
+            return errors;
+        }
+
+        private static SyntaxError ParseLine(string line, int lineNumber, int offset, List<Reply> replies)
+        {
+            int start = 0;
+            while (start < line.Length)
+            {
+                while (start < line.Length && char.IsWhiteSpace(line[start]))
+                    start++;
+                if (start == line.Length || (line[start] == '/' && start + 1 < line.Length && line[start + 1] == '/'))
+                    break;
+
+                int separator = start;
+                while (separator < line.Length && line[separator] != ':' && line[separator] != ';')
+                    separator++;
+                if (separator == line.Length || line[separator] == ';')
+                    return Error(offset, lineNumber, start, separator, "Между актёром и текстом нужно двоеточие.");
+
+                string actor = line.Substring(start, separator - start).TrimEnd();
+                if (actor.Length == 0)
+                    return Error(offset, lineNumber, start, separator + 1, "Укажите имя актёра.");
+
+                int end = separator + 1;
+                var text = new StringBuilder();
+                while (end < line.Length && line[end] != ';')
+                {
+                    if (line[end] == '\\' && end + 1 < line.Length &&
+                        (line[end + 1] == ';' || line[end + 1] == '\\'))
+                        end++;
+                    text.Append(line[end++]);
+                }
+                string message = text.ToString().Trim();
+                if (message.Length == 0)
+                    return Error(offset, lineNumber, start, Math.Min(end + 1, line.Length), "Введите текст реплики после двоеточия.");
+                if (end == line.Length)
+                    return Error(offset, lineNumber, start, end, "Завершите реплику точкой с запятой.");
+
+                replies.Add(new Reply(actor, message));
+                start = end + 1;
             }
             return null;
         }

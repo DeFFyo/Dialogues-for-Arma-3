@@ -22,11 +22,13 @@ namespace ArmaDialogueEditor
     internal sealed class Editor : Form
     {
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
-        private readonly RichTextBox document;
+        private readonly DialogueTextBox document;
+        private readonly LineNumberMargin lineNumbers;
+        private readonly Label status;
         private GameStyle gameStyle = new GameStyle();
         private string draftPath;
         private string savedText = "";
-        private SyntaxError error;
+        private List<SyntaxError> errors = new List<SyntaxError>();
 
         internal Editor()
         {
@@ -35,7 +37,7 @@ namespace ArmaDialogueEditor
             MinimumSize = new Size(420, 260);
             AutoScaleMode = AutoScaleMode.Dpi;
 
-            document = new RichTextBox
+            document = new DialogueTextBox
             {
                 Dock = DockStyle.Fill,
                 Font = new Font("Consolas", 12),
@@ -45,8 +47,21 @@ namespace ArmaDialogueEditor
                 ScrollBars = RichTextBoxScrollBars.Both,
                 BorderStyle = BorderStyle.None
             };
+            lineNumbers = new LineNumberMargin(document);
+            status = new Label
+            {
+                Dock = DockStyle.Bottom,
+                AutoSize = true,
+                Padding = new Padding(8, 4, 8, 4),
+                BackColor = SystemColors.Control
+            };
+            status.MaximumSize = new Size(ClientSize.Width, 0);
+            ClientSizeChanged += (sender, args) => status.MaximumSize = new Size(ClientSize.Width, 0);
             document.TextChanged += (sender, args) => ValidateText();
+            document.SelectionChanged += (sender, args) => RefreshStatus();
             Controls.Add(document);
+            Controls.Add(lineNumbers);
+            Controls.Add(status);
 
             var menu = new MenuStrip();
             var file = new ToolStripMenuItem("Файл");
@@ -64,7 +79,12 @@ namespace ArmaDialogueEditor
 
             var view = new ToolStripMenuItem("Вид");
             var wrap = new ToolStripMenuItem("Перенос по словам") { Checked = true, CheckOnClick = true };
-            wrap.CheckedChanged += (sender, args) => document.WordWrap = wrap.Checked;
+            wrap.CheckedChanged += (sender, args) =>
+            {
+                document.WordWrap = wrap.Checked;
+                document.Invalidate();
+                lineNumbers.Invalidate();
+            };
             view.DropDownItems.Add(wrap);
             view.DropDownItems.Add(Item("Перейти к ошибке", GoToError, Keys.F8));
 
@@ -87,29 +107,58 @@ namespace ArmaDialogueEditor
             return item;
         }
 
-        private void ValidateText()
+        private List<Reply> ValidateText()
         {
             List<Reply> replies;
-            error = DialogueScript.Parse(document.Text, out replies);
+            errors = DialogueScript.Parse(document.Text, out replies);
+            document.ShowErrors(errors);
+            lineNumbers.RefreshNumbers();
             RefreshTitle();
+            RefreshStatus();
+            return replies;
         }
 
         private void RefreshTitle()
         {
             string draftName = draftPath == null ? "Без имени" : Path.GetFileName(draftPath);
-            string title = draftName + (document.Text == savedText ? "" : "*") + " — Диалоги Arma 3";
-            if (error != null)
-                title = string.Format("Строка {0}, столбец {1}. {2} — {3}", error.Line, error.Column, error.Message, title);
-            Text = title;
+            Text = draftName + (document.Text == savedText ? "" : "*") + " — Диалоги Arma 3";
+        }
+
+        private void RefreshStatus()
+        {
+            if (errors.Count == 0)
+            {
+                status.ForeColor = SystemColors.ControlText;
+                status.Text = "Ошибок нет";
+                return;
+            }
+
+            int currentLine = document.LineAt(document.SelectionStart);
+            SyntaxError error = errors.Find(item => item.Line == currentLine) ?? errors[0];
+            status.ForeColor = DialogueTextBox.ErrorColor;
+            status.Text = string.Format("Строка {0}, столбец {1}. {2}", error.Line, error.Column, error.Message);
         }
 
         private void GoToError()
         {
-            if (error == null)
+            if (errors.Count == 0)
                 return;
+
+            int currentLine = document.LineAt(document.SelectionStart);
+            int index = errors.FindIndex(item => item.Line == currentLine);
+            if (index >= 0 && document.SelectionStart == errors[index].Offset && document.SelectionLength > 0)
+                index = (index + 1) % errors.Count;
+            SelectError(errors[Math.Max(0, index)]);
+        }
+
+        private void SelectError(SyntaxError error)
+        {
             document.Focus();
             document.Select(error.Offset, Math.Min(error.Length, document.TextLength - error.Offset));
             document.ScrollToCaret();
+            document.Invalidate();
+            lineNumbers.Invalidate();
+            RefreshStatus();
         }
 
         private void SetDraft(string path, string content)
@@ -176,13 +225,10 @@ namespace ArmaDialogueEditor
 
         private void Export()
         {
-            List<Reply> replies;
-            error = DialogueScript.Parse(document.Text, out replies);
-            RefreshTitle();
-            if (error != null)
+            List<Reply> replies = ValidateText();
+            if (errors.Count > 0)
             {
-                ShowError("Исправьте синтаксис в строке " + error.Line + ". " + error.Message);
-                GoToError();
+                SelectError(errors[0]);
                 return;
             }
             if (replies.Count == 0)
