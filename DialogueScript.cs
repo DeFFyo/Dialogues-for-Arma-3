@@ -25,9 +25,9 @@ namespace ArmaDialogueEditor
         internal readonly int Length;
         internal readonly int Line;
         internal readonly int Column;
-        internal readonly string Message;
+        internal readonly UiText Message;
 
-        internal SyntaxError(int offset, int length, int line, int column, string message)
+        internal SyntaxError(int offset, int length, int line, int column, UiText message)
         {
             Offset = offset;
             Length = length;
@@ -88,11 +88,11 @@ namespace ArmaDialogueEditor
                 while (separator < line.Length && line[separator] != ':' && line[separator] != ';')
                     separator++;
                 if (separator == line.Length || line[separator] == ';')
-                    return Error(offset, lineNumber, start, separator, "Между актёром и текстом нужно двоеточие.");
+                    return Error(offset, lineNumber, start, separator, UiText.MissingColon);
 
                 string actor = line.Substring(start, separator - start).TrimEnd();
                 if (actor.Length == 0)
-                    return Error(offset, lineNumber, start, separator + 1, "Укажите имя актёра.");
+                    return Error(offset, lineNumber, start, separator + 1, UiText.MissingActor);
 
                 int end = separator + 1;
                 var text = new StringBuilder();
@@ -105,9 +105,9 @@ namespace ArmaDialogueEditor
                 }
                 string message = text.ToString().Trim();
                 if (message.Length == 0)
-                    return Error(offset, lineNumber, start, Math.Min(end + 1, line.Length), "Введите текст реплики после двоеточия.");
+                    return Error(offset, lineNumber, start, Math.Min(end + 1, line.Length), UiText.MissingReply);
                 if (end == line.Length)
-                    return Error(offset, lineNumber, start, end, "Завершите реплику точкой с запятой.");
+                    return Error(offset, lineNumber, start, end, UiText.MissingSemicolon);
 
                 replies.Add(new Reply(actor, message));
                 start = end + 1;
@@ -115,7 +115,7 @@ namespace ArmaDialogueEditor
             return null;
         }
 
-        private static SyntaxError Error(int offset, int line, int start, int end, string message)
+        private static SyntaxError Error(int offset, int line, int start, int end, UiText message)
         {
             return new SyntaxError(offset + start, Math.Max(1, end - start), line, start + 1, message);
         }

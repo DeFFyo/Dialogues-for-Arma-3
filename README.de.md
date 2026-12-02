@@ -1,0 +1,39 @@
+# Arma-3-Dialogeditor
+
+[Englisch](README.md) · [Russisch](README.ru.md) · [Vereinfachtes Chinesisch](README.zh-CN.md)
+
+Ein Texteditor für Windows, mit dem sich Dialoge schreiben und als SQF-Skripte für Arma 3 exportieren lassen.
+
+## Start und Build
+
+Öffnen Sie `ArmaDialogueEditor.exe`. Zum Kompilieren aus dem Quellcode führen Sie `Build.cmd` aus. Das Skript verwendet den Compiler aus .NET Framework 4.x und legt die EXE standardmäßig neben den Quelldateien ab. Um die EXE außerhalb eines Arbeitsordners mit eingeschränkten Berechtigungen zu erstellen, übergeben Sie den vollständigen Zielpfad zur EXE als erstes Argument. Der Zielordner muss bereits vorhanden sein.
+
+Unter **Einstellungen → Sprache** stehen Englisch, Russisch, Deutsch und vereinfachtes Chinesisch zur Auswahl. Der Editor speichert Ihre Auswahl. Beim ersten Start verwendet er die Windows-Anzeigesprache, sofern eine Übersetzung verfügbar ist. Andernfalls startet er auf Englisch. Systemdialoge verwenden die Windows-Anzeigesprache.
+
+## Dialog schreiben
+
+~~~text
+// Ein Kommentar
+Wolf: Könnt ihr mich hören?;
+Holzfäller: Laut und deutlich.; Zentrale: Wir haben Kontakt.;
+~~~
+
+Trennen Sie den Namen der sprechenden Figur mit `:` vom Text und schließen Sie jeden Beitrag mit `;` ab. Eine Zeile kann mehrere Beiträge enthalten. Im Dialogtext sind weitere Doppelpunkte möglich. Verwenden Sie `\;` für ein Semikolon im Text und `\\` für einen umgekehrten Schrägstrich. Mit `//` beginnt ein Kommentar in einer eigenen Zeile oder nach einem abgeschlossenen Beitrag.
+
+Links stehen die Zeilennummern. Fehlerhafte Zeilen sind rot markiert. Unten zeigt der Editor die Zeile, die Spalte und einen Hinweis zur Korrektur an. Mit **F8** wechseln Sie zwischen den Fehlern. **Datei → Speichern** speichert einen bearbeitbaren Entwurf als `.txt`.
+
+## Einstellungen und Export
+
+**Einstellungen → Editor-Schriftart** öffnet die Windows-Schriftauswahl. Unter **Einstellungen → Untertitel im Spiel** können Sie Schriftgröße und Farbe für den Namen und den Dialogtext getrennt einstellen. Dort legen Sie auch die Zeit zwischen dem Beginn zweier aufeinanderfolgender Beiträge fest. Die Schrift- und Untertiteleinstellungen gelten bis zum Schließen des Editors. Die Untertiteleinstellungen werden in die exportierten Skripte geschrieben.
+
+**Datei → SQF exportieren** (`Strg+E`) speichert `scene1.sqf` und `init.sqf` im ausgewählten Ordner. Der Editor fragt nach, bevor er vorhandene Dateien ersetzt. Enthält die `init.sqf` Ihrer Mission bereits anderen Code, exportieren Sie in einen separaten Ordner und fügen Sie die Definition von `fn_playDialog` in die vorhandene Datei ein.
+
+Kopieren Sie die exportierten Skripte in den Missionsordner. Sobald `init.sqf` ausgeführt wurde, starten Sie die Szene über einen Auslöser oder ein anderes Skript. Im Mehrspielermodus starten Sie die Szene einmal auf dem Server.
+
+~~~sqf
+if (isServer) then { [] execVM "scene1.sqf"; };
+~~~
+
+Wenn die Mission in `CfgRemoteExec` eine Liste erlaubter Funktionen verwendet, muss `fn_playDialog` darin zugelassen sein. Die Szene wird für die Spieler abgespielt, die beim Start verbunden sind. [Dokumentation zu remoteExec](https://community.bistudio.com/wiki/remoteExec)
+
+Die Skripte zeigen über `cutText` formatierte Untertitel am unteren Bildschirmrand an. [Dokumentation zu cutText](https://community.bistudio.com/wiki/cutText)

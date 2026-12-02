@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Windows.Forms;
 
 namespace ArmaDialogueEditor
@@ -15,7 +16,7 @@ namespace ArmaDialogueEditor
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Editor());
+            Application.Run(new Editor(UiLanguage.Load()));
         }
     }
 
@@ -25,12 +26,15 @@ namespace ArmaDialogueEditor
         private readonly DialogueTextBox document;
         private readonly LineNumberMargin lineNumbers;
         private readonly Label status;
+        private readonly Dictionary<ToolStripMenuItem, UiText> menuLabels = new Dictionary<ToolStripMenuItem, UiText>();
+        private readonly List<ToolStripMenuItem> languageItems = new List<ToolStripMenuItem>();
+        private UiLanguage language;
         private GameStyle gameStyle = new GameStyle();
         private string draftPath;
         private string savedText = "";
         private List<SyntaxError> errors = new List<SyntaxError>();
 
-        internal Editor()
+        internal Editor(UiLanguage language)
         {
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(800, 540);
@@ -64,21 +68,23 @@ namespace ArmaDialogueEditor
             Controls.Add(status);
 
             var menu = new MenuStrip();
-            var file = new ToolStripMenuItem("Файл");
+            var file = MenuLabel(UiText.File);
             file.DropDownItems.AddRange(new ToolStripItem[]
             {
-                Item("Новый", () => { if (ConfirmDiscard()) SetDraft(null, ""); }, Keys.Control | Keys.N),
-                Item("Открыть…", OpenDraft, Keys.Control | Keys.O),
-                Item("Сохранить", () => SaveDraft(false), Keys.Control | Keys.S),
-                Item("Сохранить как…", () => SaveDraft(true), Keys.Control | Keys.Shift | Keys.S),
+                Item(UiText.New, () => { if (ConfirmDiscard()) SetDraft(null, ""); }, Keys.Control | Keys.N),
+                Item(UiText.Open, OpenDraft, Keys.Control | Keys.O),
+                Item(UiText.Save, () => SaveDraft(false), Keys.Control | Keys.S),
+                Item(UiText.SaveAs, () => SaveDraft(true), Keys.Control | Keys.Shift | Keys.S),
                 new ToolStripSeparator(),
-                Item("Экспортировать SQF…", Export, Keys.Control | Keys.E),
+                Item(UiText.Export, Export, Keys.Control | Keys.E),
                 new ToolStripSeparator(),
-                Item("Выход", Close)
+                Item(UiText.Exit, Close)
             });
 
-            var view = new ToolStripMenuItem("Вид");
-            var wrap = new ToolStripMenuItem("Перенос по словам") { Checked = true, CheckOnClick = true };
+            var view = MenuLabel(UiText.View);
+            var wrap = MenuLabel(UiText.WordWrap);
+            wrap.Checked = true;
+            wrap.CheckOnClick = true;
             wrap.CheckedChanged += (sender, args) =>
             {
                 document.WordWrap = wrap.Checked;
@@ -86,25 +92,72 @@ namespace ArmaDialogueEditor
                 lineNumbers.Invalidate();
             };
             view.DropDownItems.Add(wrap);
-            view.DropDownItems.Add(Item("Перейти к ошибке", GoToError, Keys.F8));
+            view.DropDownItems.Add(Item(UiText.GoToError, GoToError, Keys.F8));
 
-            var settings = new ToolStripMenuItem("Настройки");
-            settings.DropDownItems.Add(Item("Шрифт редактора…", ChooseEditorFont));
-            settings.DropDownItems.Add(Item("Субтитры в игре…", ChooseGameStyle));
+            var settings = MenuLabel(UiText.Settings);
+            settings.DropDownItems.Add(Item(UiText.EditorFont, ChooseEditorFont));
+            settings.DropDownItems.Add(Item(UiText.GameSubtitles, ChooseGameStyle));
+            var languages = MenuLabel(UiText.Language);
+            foreach (UiLanguage option in UiLanguage.Options)
+            {
+                var item = new ToolStripMenuItem(option.Name) { Tag = option };
+                item.Click += (sender, args) => ChooseLanguage(option);
+                languageItems.Add(item);
+                languages.DropDownItems.Add(item);
+            }
+            settings.DropDownItems.Add(languages);
 
             menu.Items.AddRange(new ToolStripItem[] { file, view, settings });
             MainMenuStrip = menu;
             Controls.Add(menu);
             FormClosing += (sender, args) => args.Cancel = !ConfirmDiscard();
             ActiveControl = document;
+            ApplyLanguage(language);
             ValidateText();
         }
 
-        private static ToolStripMenuItem Item(string label, Action action, Keys shortcut = Keys.None)
+        private ToolStripMenuItem MenuLabel(UiText label)
         {
-            var item = new ToolStripMenuItem(label) { ShortcutKeys = shortcut };
+            var item = new ToolStripMenuItem();
+            menuLabels.Add(item, label);
+            return item;
+        }
+
+        private ToolStripMenuItem Item(UiText label, Action action, Keys shortcut = Keys.None)
+        {
+            var item = MenuLabel(label);
+            item.ShortcutKeys = shortcut;
             item.Click += (sender, args) => action();
             return item;
+        }
+
+        private void ApplyLanguage(UiLanguage selected)
+        {
+            language = selected;
+            Thread.CurrentThread.CurrentCulture = language.Culture;
+            foreach (var binding in menuLabels)
+                binding.Key.Text = language.Text(binding.Value);
+            foreach (ToolStripMenuItem item in languageItems)
+                item.Checked = ReferenceEquals(item.Tag, language);
+            RefreshTitle();
+            RefreshStatus();
+        }
+
+        private void ChooseLanguage(UiLanguage selected)
+        {
+            ApplyLanguage(selected);
+            try
+            {
+                selected.Save();
+            }
+            catch (IOException)
+            {
+                ShowError(language.Text(UiText.LanguageSaveFailed));
+            }
+            catch (UnauthorizedAccessException)
+            {
+                ShowError(language.Text(UiText.LanguageSaveFailed));
+            }
         }
 
         private List<Reply> ValidateText()
@@ -120,8 +173,8 @@ namespace ArmaDialogueEditor
 
         private void RefreshTitle()
         {
-            string draftName = draftPath == null ? "Без имени" : Path.GetFileName(draftPath);
-            Text = draftName + (document.Text == savedText ? "" : "*") + " — Диалоги Arma 3";
+            string draftName = draftPath == null ? language.Text(UiText.Untitled) : Path.GetFileName(draftPath);
+            Text = draftName + (document.Text == savedText ? "" : "*") + " — " + language.Text(UiText.AppTitle);
         }
 
         private void RefreshStatus()
@@ -129,14 +182,14 @@ namespace ArmaDialogueEditor
             if (errors.Count == 0)
             {
                 status.ForeColor = SystemColors.ControlText;
-                status.Text = "Ошибок нет";
+                status.Text = language.Text(UiText.NoErrors);
                 return;
             }
 
             int currentLine = document.LineAt(document.SelectionStart);
             SyntaxError error = errors.Find(item => item.Line == currentLine) ?? errors[0];
             status.ForeColor = DialogueTextBox.ErrorColor;
-            status.Text = string.Format("Строка {0}, столбец {1}. {2}", error.Line, error.Column, error.Message);
+            status.Text = language.Format(UiText.ErrorPosition, error.Line, error.Column, language.Text(error.Message));
         }
 
         private void GoToError()
@@ -175,8 +228,8 @@ namespace ArmaDialogueEditor
             if (document.Text == savedText)
                 return true;
 
-            DialogResult choice = MessageBox.Show(this, "Сохранить изменения в черновике?",
-                "Диалоги Arma 3", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            DialogResult choice = MessageBox.Show(this, language.Text(UiText.SaveChanges),
+                language.Text(UiText.AppTitle), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             return choice == DialogResult.No || (choice == DialogResult.Yes && SaveDraft(false));
         }
 
@@ -184,7 +237,11 @@ namespace ArmaDialogueEditor
         {
             if (!ConfirmDiscard())
                 return;
-            using (var dialog = new OpenFileDialog { Filter = "Текстовый черновик (*.txt)|*.txt|Все файлы (*.*)|*.*" })
+            using (var dialog = new OpenFileDialog
+            {
+                Title = language.Text(UiText.OpenDraft),
+                Filter = language.Text(UiText.DraftFilter) + " (*.txt)|*.txt|" + language.Text(UiText.AllFiles) + " (*.*)|*.*"
+            })
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK)
                     return;
@@ -199,9 +256,10 @@ namespace ArmaDialogueEditor
             {
                 using (var dialog = new SaveFileDialog
                 {
-                    Filter = "Текстовый черновик (*.txt)|*.txt",
+                    Title = language.Text(UiText.SaveDraft),
+                    Filter = language.Text(UiText.DraftFilter) + " (*.txt)|*.txt",
                     DefaultExt = "txt",
-                    FileName = Path.GetFileName(path) ?? "Диалог.txt"
+                    FileName = Path.GetFileName(path) ?? language.Text(UiText.DraftName)
                 })
                 {
                     if (dialog.ShowDialog(this) != DialogResult.OK)
@@ -211,7 +269,7 @@ namespace ArmaDialogueEditor
             }
             if (string.Equals(Path.GetExtension(path), ".sqf", StringComparison.OrdinalIgnoreCase))
             {
-                ShowError("Для черновика выберите файл с расширением .txt.");
+                ShowError(language.Text(UiText.UseTxt));
                 return false;
             }
             return TryFileAction(() =>
@@ -233,11 +291,11 @@ namespace ArmaDialogueEditor
             }
             if (replies.Count == 0)
             {
-                ShowError("Добавьте хотя бы одну реплику.");
+                ShowError(language.Text(UiText.EmptyDialogue));
                 return;
             }
 
-            using (var dialog = new FolderBrowserDialog { Description = "Папка для scene1.sqf и init.sqf" })
+            using (var dialog = new FolderBrowserDialog { Description = language.Text(UiText.ExportFolder) })
             {
                 if (draftPath != null)
                     dialog.SelectedPath = Path.GetDirectoryName(draftPath);
@@ -252,17 +310,17 @@ namespace ArmaDialogueEditor
                         existing.Add(name);
                 }
                 if (existing.Count > 0 && MessageBox.Show(this,
-                    "Заменить существующие файлы?\n" + string.Join(", ", existing),
-                    "Экспорт SQF", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                    language.Text(UiText.ReplaceFiles) + "\n" + string.Join(", ", existing),
+                    language.Text(UiText.ExportTitle), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                     return;
 
                 if (TryFileAction(() => WriteExport(folder, DialogueScript.Scene(replies), DialogueScript.Init(gameStyle), existing)))
-                    MessageBox.Show(this, "Сохранены scene1.sqf и init.sqf.\n" + folder,
-                        "Экспорт SQF", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(this, language.Text(UiText.ExportComplete) + "\n" + folder,
+                        language.Text(UiText.ExportTitle), MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 
-        private static void WriteExport(string folder, string scene, string init, List<string> existing)
+        private void WriteExport(string folder, string scene, string init, List<string> existing)
         {
             string scenePath = Path.Combine(folder, "scene1.sqf");
             string initPath = Path.Combine(folder, "init.sqf");
@@ -294,8 +352,8 @@ namespace ArmaDialogueEditor
                     catch (Exception rollbackError)
                     {
                         keepBackup = true;
-                        throw new IOException(exportError.Message + "\nНе удалось вернуть предыдущий scene1.sqf. Рабочие файлы сохранены в " +
-                            stage + "\n" + rollbackError.Message, exportError);
+                        throw new IOException(language.Format(UiText.ExportRollbackFailed, stage) +
+                            "\n" + exportError.Message + "\n" + rollbackError.Message, exportError);
                     }
                     throw;
                 }
@@ -331,14 +389,15 @@ namespace ArmaDialogueEditor
                 if (!(exception is IOException || exception is UnauthorizedAccessException ||
                     exception is DecoderFallbackException || exception is EncoderFallbackException))
                     throw;
-                ShowError(exception.Message);
+                UiText summary = exception is UnauthorizedAccessException ? UiText.AccessDenied : UiText.FileError;
+                ShowError(language.Text(summary) + "\n\n" + exception.Message);
                 return false;
             }
         }
 
         private void ShowError(string message)
         {
-            MessageBox.Show(this, message, "Диалоги Arma 3", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, message, language.Text(UiText.AppTitle), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         private void ChooseEditorFont()
@@ -352,7 +411,7 @@ namespace ArmaDialogueEditor
 
         private void ChooseGameStyle()
         {
-            using (var dialog = new GameStyleDialog(gameStyle))
+            using (var dialog = new GameStyleDialog(gameStyle, language))
             {
                 if (dialog.ShowDialog(this) == DialogResult.OK)
                     gameStyle = dialog.Style;
@@ -368,9 +427,9 @@ namespace ArmaDialogueEditor
         private readonly Button actorColor;
         private readonly Button textColor;
 
-        internal GameStyleDialog(GameStyle style)
+        internal GameStyleDialog(GameStyle style, UiLanguage language)
         {
-            Text = "Субтитры в игре";
+            Text = language.Text(UiText.GameSubtitles);
             StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -395,15 +454,15 @@ namespace ArmaDialogueEditor
             pause = Number(0.1m, 600m, style.Pause);
             actorColor = ColorButton(style.ActorColor);
             textColor = ColorButton(style.TextColor);
-            AddRow(grid, "Размер имени актёра", actorSize);
-            AddRow(grid, "Цвет имени актёра", actorColor);
-            AddRow(grid, "Размер текста", textSize);
-            AddRow(grid, "Цвет текста", textColor);
-            AddRow(grid, "Пауза между репликами, сек.", pause);
+            AddRow(grid, language.Text(UiText.ActorSize), actorSize);
+            AddRow(grid, language.Text(UiText.ActorColor), actorColor);
+            AddRow(grid, language.Text(UiText.ReplySize), textSize);
+            AddRow(grid, language.Text(UiText.ReplyColor), textColor);
+            AddRow(grid, language.Text(UiText.Pause), pause);
 
             var buttons = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.Right, WrapContents = false };
-            AcceptButton = new Button { Text = "ОК", DialogResult = DialogResult.OK, AutoSize = true };
-            CancelButton = new Button { Text = "Отмена", DialogResult = DialogResult.Cancel, AutoSize = true };
+            AcceptButton = new Button { Text = language.Text(UiText.Ok), DialogResult = DialogResult.OK, AutoSize = true };
+            CancelButton = new Button { Text = language.Text(UiText.Cancel), DialogResult = DialogResult.Cancel, AutoSize = true };
             buttons.Controls.Add((Control)AcceptButton);
             buttons.Controls.Add((Control)CancelButton);
             grid.RowCount++;
