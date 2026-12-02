@@ -12,9 +12,12 @@ namespace ArmaDialogueEditor
         GoToError, Settings, Language, EditorFont, GameSubtitles, NoErrors, ErrorPosition,
         MissingColon, MissingActor, MissingReply, MissingSemicolon, SaveChanges,
         DraftFilter, AllFiles, DraftName, OpenDraft, SaveDraft, UseTxt, EmptyDialogue,
-        ExportFolder, ReplaceFiles, ExportTitle, ExportComplete, ExportRollbackFailed,
+        SaveScene, SceneFilter, UseSqf, ReservedSceneName, CreateInit, ReplaceFiles, ExportTitle,
+        ExportComplete, ExportRollbackFailed,
         AccessDenied, FileError, LanguageSaveFailed, ActorSize, ActorColor, ReplySize,
-        ReplyColor, Pause, Ok, Cancel
+        ReplyColor, Pause, Ok, Cancel, Theme, LightTheme, DarkTheme, GrayTheme, DarkBlueTheme,
+        CustomTheme, CustomizeTheme, SaveTheme, ThemeSaveFailed, ThemeEditorBackground,
+        ThemeEditorText, ThemeInterfaceBackground, ThemeInterfaceText, ThemeError
     }
 
     internal sealed class UiLanguage
@@ -59,11 +62,15 @@ namespace ArmaDialogueEditor
             { UiText.SaveDraft, new[] { "Save Draft", "Сохранить черновик", "Entwurf speichern", "保存草稿" } },
             { UiText.UseTxt, new[] { "Choose a .txt file for the draft.", "Для черновика выберите файл с расширением .txt.", "Wählen Sie für den Entwurf eine .txt-Datei.", "请将草稿保存为 .txt 文件。" } },
             { UiText.EmptyDialogue, new[] { "Add at least one dialogue line.", "Добавьте хотя бы одну реплику.", "Fügen Sie mindestens eine Dialogzeile hinzu.", "请至少添加一句台词。" } },
-            { UiText.ExportFolder, new[] { "Choose a folder for scene1.sqf and init.sqf", "Выберите папку для scene1.sqf и init.sqf", "Ordner für scene1.sqf und init.sqf auswählen", "请选择存放 scene1.sqf 和 init.sqf 的文件夹" } },
+            { UiText.SaveScene, new[] { "Save SQF Scene", "Сохранить сцену SQF", "SQF-Szene speichern", "保存 SQF 场景" } },
+            { UiText.SceneFilter, new[] { "SQF scene", "Сцена SQF", "SQF-Szene", "SQF 场景" } },
+            { UiText.UseSqf, new[] { "Enter a scene name with the .sqf extension.", "Укажите имя сцены с расширением .sqf.", "Geben Sie einen Szenennamen mit der Endung .sqf ein.", "请输入带有 .sqf 扩展名的场景名称。" } },
+            { UiText.ReservedSceneName, new[] { "Choose a different scene name. Arma 3 reserves init.sqf for mission initialization.", "Выберите другое имя сцены. Arma 3 использует init.sqf для инициализации миссии.", "Wählen Sie einen anderen Szenennamen. Arma 3 verwendet init.sqf zur Initialisierung der Mission.", "请选择其他场景名称。Arma 3 使用 init.sqf 初始化任务。" } },
+            { UiText.CreateInit, new[] { "Also export init.sqf to the same folder?", "Создать init.sqf в той же папке?", "Auch init.sqf im selben Ordner exportieren?", "是否同时将 init.sqf 导出到同一文件夹？" } },
             { UiText.ReplaceFiles, new[] { "Replace the existing files?", "Заменить существующие файлы?", "Vorhandene Dateien ersetzen?", "要替换现有文件吗？" } },
             { UiText.ExportTitle, new[] { "SQF Export", "Экспорт SQF", "SQF-Export", "SQF 导出" } },
-            { UiText.ExportComplete, new[] { "Saved scene1.sqf and init.sqf.", "Сохранены scene1.sqf и init.sqf.", "scene1.sqf und init.sqf wurden gespeichert.", "已保存 scene1.sqf 和 init.sqf。" } },
-            { UiText.ExportRollbackFailed, new[] { "Could not restore the previous scene1.sqf. Working files are in {0}.", "Не удалось восстановить предыдущий scene1.sqf. Рабочие файлы находятся в папке {0}.", "Die vorherige Datei scene1.sqf konnte nicht wiederhergestellt werden. Die Arbeitsdateien liegen in {0}.", "无法恢复原来的 scene1.sqf。工作文件保存在 {0}。" } },
+            { UiText.ExportComplete, new[] { "Exported to {0}.", "Результат сохранён в папке {0}.", "Dateien nach {0} exportiert.", "已导出到 {0}。" } },
+            { UiText.ExportRollbackFailed, new[] { "Could not restore the previous {0}. Working files are in {1}.", "Не удалось восстановить предыдущий файл {0}. Рабочие файлы находятся в папке {1}.", "Die vorherige Datei {0} konnte nicht wiederhergestellt werden. Die Arbeitsdateien liegen in {1}.", "无法恢复原来的 {0}。工作文件保存在 {1}。" } },
             { UiText.AccessDenied, new[] { "Access denied. Check the permissions for the file or folder.", "Доступ запрещён. Проверьте права доступа к файлу или папке.", "Zugriff verweigert. Prüfen Sie die Berechtigungen für die Datei oder den Ordner.", "访问被拒绝。请检查文件或文件夹的权限。" } },
             { UiText.FileError, new[] { "The file operation failed.", "Не удалось выполнить операцию с файлом.", "Der Dateivorgang ist fehlgeschlagen.", "文件操作失败。" } },
             { UiText.LanguageSaveFailed, new[] { "Could not save your language preference.", "Не удалось сохранить выбранный язык.", "Die Spracheinstellung konnte nicht gespeichert werden.", "无法保存语言设置。" } },
@@ -73,7 +80,21 @@ namespace ArmaDialogueEditor
             { UiText.ReplyColor, new[] { "Dialogue text color", "Цвет текста", "Schriftfarbe des Dialogtexts", "台词颜色" } },
             { UiText.Pause, new[] { "Time between lines (sec)", "Пауза между репликами, сек.", "Zeit zwischen den Zeilen (Sek.)", "台词间隔（秒）" } },
             { UiText.Ok, new[] { "OK", "ОК", "OK", "确定" } },
-            { UiText.Cancel, new[] { "Cancel", "Отмена", "Abbrechen", "取消" } }
+            { UiText.Cancel, new[] { "Cancel", "Отмена", "Abbrechen", "取消" } },
+            { UiText.Theme, new[] { "Theme", "Тема", "Farbschema", "主题" } },
+            { UiText.LightTheme, new[] { "Light", "Светлая", "Hell", "浅色" } },
+            { UiText.DarkTheme, new[] { "Dark", "Тёмная", "Dunkel", "深色" } },
+            { UiText.GrayTheme, new[] { "Gray", "Серая", "Grau", "灰色" } },
+            { UiText.DarkBlueTheme, new[] { "Dark Blue", "Тёмно-голубая", "Dunkelblau", "深蓝色" } },
+            { UiText.CustomTheme, new[] { "Custom", "Своя", "Benutzerdefiniert", "自定义" } },
+            { UiText.CustomizeTheme, new[] { "Customize Theme…", "Настроить цвета…", "Farben anpassen…", "自定义配色…" } },
+            { UiText.SaveTheme, new[] { "Save Theme", "Сохранить тему", "Farbschema speichern", "保存主题" } },
+            { UiText.ThemeSaveFailed, new[] { "Could not save your theme preference.", "Не удалось сохранить тему.", "Das Farbschema konnte nicht gespeichert werden.", "无法保存主题设置。" } },
+            { UiText.ThemeEditorBackground, new[] { "Editor background", "Фон редактора", "Editor-Hintergrund", "编辑器背景" } },
+            { UiText.ThemeEditorText, new[] { "Editor text", "Текст редактора", "Editortext", "编辑器文字" } },
+            { UiText.ThemeInterfaceBackground, new[] { "Interface background", "Фон интерфейса", "Hintergrund der Oberfläche", "界面背景" } },
+            { UiText.ThemeInterfaceText, new[] { "Interface text", "Текст интерфейса", "Text der Oberfläche", "界面文字" } },
+            { UiText.ThemeError, new[] { "Error highlight", "Подсветка ошибок", "Fehlermarkierung", "错误高亮" } }
         };
 
         internal readonly CultureInfo Culture;
@@ -97,22 +118,14 @@ namespace ArmaDialogueEditor
             return string.Format(Culture, Text(key), args);
         }
 
-        private static string PreferencePath
-        {
-            get
-            {
-                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "ArmaDialogueEditor", "language.txt");
-            }
-        }
-
         internal static UiLanguage Load()
         {
             try
             {
-                if (File.Exists(PreferencePath))
+                string path = Program.PreferencePath("language.txt");
+                if (File.Exists(path))
                 {
-                    string code = File.ReadAllText(PreferencePath).Trim();
+                    string code = File.ReadAllText(path).Trim();
                     foreach (UiLanguage option in Options)
                         if (string.Equals(option.Culture.Name, code, StringComparison.OrdinalIgnoreCase))
                             return option;
@@ -130,7 +143,7 @@ namespace ArmaDialogueEditor
 
         internal void Save()
         {
-            string path = PreferencePath;
+            string path = Program.PreferencePath("language.txt");
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(path, Culture.Name);
         }

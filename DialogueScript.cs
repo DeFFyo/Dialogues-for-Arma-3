@@ -39,6 +39,11 @@ namespace ArmaDialogueEditor
 
     internal sealed class GameStyle
     {
+        internal const decimal MinSize = 0.1m;
+        internal const decimal MaxSize = 10m;
+        internal const decimal MinPause = 0.1m;
+        internal const decimal MaxPause = 600m;
+
         internal decimal ActorSize = 1.4m;
         internal decimal TextSize = 1.4m;
         internal Color ActorColor = Color.Blue;

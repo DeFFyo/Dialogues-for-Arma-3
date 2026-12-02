@@ -16,26 +16,54 @@ namespace ArmaDialogueEditor
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Editor(UiLanguage.Load()));
+            string appearancePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, AppearanceSettings.FileName);
+            Application.Run(new Editor(UiLanguage.Load(), SettingsDirectory, appearancePath));
+        }
+
+        internal static string SettingsDirectory
+        {
+            get
+            {
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "ArmaDialogueEditor");
+            }
+        }
+
+        internal static string PreferencePath(string fileName)
+        {
+            return Path.Combine(SettingsDirectory, fileName);
         }
     }
 
     internal sealed class Editor : Form
     {
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
+        private const string InitScriptName = "init.sqf";
         private readonly DialogueTextBox document;
         private readonly LineNumberMargin lineNumbers;
         private readonly Label status;
         private readonly Dictionary<ToolStripMenuItem, UiText> menuLabels = new Dictionary<ToolStripMenuItem, UiText>();
         private readonly List<ToolStripMenuItem> languageItems = new List<ToolStripMenuItem>();
+        private readonly Dictionary<ThemePreset, ToolStripMenuItem> themeItems = new Dictionary<ThemePreset, ToolStripMenuItem>();
+        private readonly ThemeSettings themes;
+        private readonly string themePath;
+        private readonly string appearancePath;
+        private ThemePalette palette;
         private UiLanguage language;
-        private GameStyle gameStyle = new GameStyle();
+        private Font editorFont;
+        private GameStyle gameStyle;
         private string draftPath;
         private string savedText = "";
         private List<SyntaxError> errors = new List<SyntaxError>();
 
-        internal Editor(UiLanguage language)
+        internal Editor(UiLanguage language, string settingsDirectory, string appearancePath)
         {
+            this.language = language;
+            this.appearancePath = appearancePath;
+            themePath = Path.Combine(settingsDirectory, "theme.txt");
+            themes = ThemeSettings.Load(themePath);
+            palette = themes.Palette;
+            AppearanceSettings.Load(appearancePath, out editorFont, out gameStyle);
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(800, 540);
             MinimumSize = new Size(420, 260);
@@ -44,7 +72,7 @@ namespace ArmaDialogueEditor
             document = new DialogueTextBox
             {
                 Dock = DockStyle.Fill,
-                Font = new Font("Consolas", 12),
+                Font = editorFont,
                 AcceptsTab = true,
                 DetectUrls = false,
                 HideSelection = false,
@@ -87,7 +115,7 @@ namespace ArmaDialogueEditor
             wrap.CheckOnClick = true;
             wrap.CheckedChanged += (sender, args) =>
             {
-                document.WordWrap = wrap.Checked;
+                document.SetWordWrap(wrap.Checked);
                 document.Invalidate();
                 lineNumbers.Invalidate();
             };
@@ -106,13 +134,24 @@ namespace ArmaDialogueEditor
                 languages.DropDownItems.Add(item);
             }
             settings.DropDownItems.Add(languages);
+            var themeMenu = MenuLabel(UiText.Theme);
+            AddThemeItem(themeMenu, ThemePreset.Light, UiText.LightTheme);
+            AddThemeItem(themeMenu, ThemePreset.Dark, UiText.DarkTheme);
+            AddThemeItem(themeMenu, ThemePreset.Gray, UiText.GrayTheme);
+            AddThemeItem(themeMenu, ThemePreset.DarkBlue, UiText.DarkBlueTheme);
+            AddThemeItem(themeMenu, ThemePreset.Custom, UiText.CustomTheme);
+            themeMenu.DropDownItems.Add(new ToolStripSeparator());
+            themeMenu.DropDownItems.Add(Item(UiText.CustomizeTheme, CustomizeTheme));
+            settings.DropDownItems.Add(themeMenu);
 
             menu.Items.AddRange(new ToolStripItem[] { file, view, settings });
             MainMenuStrip = menu;
             Controls.Add(menu);
             FormClosing += (sender, args) => args.Cancel = !ConfirmDiscard();
             ActiveControl = document;
+            HandleCreated += (sender, args) => palette.ApplyCaption(Handle);
             ApplyLanguage(language);
+            ApplyTheme();
             ValidateText();
         }
 
@@ -160,6 +199,71 @@ namespace ArmaDialogueEditor
             }
         }
 
+        private void AddThemeItem(ToolStripMenuItem menu, ThemePreset preset, UiText label)
+        {
+            ToolStripMenuItem item = Item(label, () => SelectTheme(preset));
+            themeItems.Add(preset, item);
+            menu.DropDownItems.Add(item);
+        }
+
+        private void ApplyTheme()
+        {
+            foreach (var item in themeItems)
+                item.Value.Checked = item.Key == themes.Selected;
+            themeItems[ThemePreset.Custom].Enabled = themes.Custom != null;
+            ApplyPalette(themes.Palette);
+        }
+
+        private void ApplyPalette(ThemePalette selected)
+        {
+            palette = selected;
+            document.BackColor = palette[ThemeColor.EditorBackground];
+            document.ForeColor = palette[ThemeColor.EditorText];
+            document.ErrorColor = palette[ThemeColor.Error];
+            document.Invalidate();
+            lineNumbers.ApplyPalette(palette);
+            status.BackColor = palette[ThemeColor.InterfaceBackground];
+            MainMenuStrip.BackColor = palette[ThemeColor.InterfaceBackground];
+            MainMenuStrip.Renderer = new ThemeMenuRenderer(palette);
+            if (IsHandleCreated)
+                palette.ApplyCaption(Handle);
+            RefreshStatus();
+        }
+
+        private void SelectTheme(ThemePreset preset)
+        {
+            themes.Selected = preset;
+            ApplyTheme();
+            try
+            {
+                themes.Save(themePath);
+            }
+            catch (IOException)
+            {
+                ShowError(language.Text(UiText.ThemeSaveFailed));
+            }
+            catch (UnauthorizedAccessException)
+            {
+                ShowError(language.Text(UiText.ThemeSaveFailed));
+            }
+        }
+
+        private void CustomizeTheme()
+        {
+            using (var dialog = new ThemeDialog(language, themes.Palette, ApplyPalette))
+            {
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                {
+                    themes.Custom = dialog.Palette;
+                    SelectTheme(ThemePreset.Custom);
+                }
+                else
+                {
+                    ApplyPalette(themes.Palette);
+                }
+            }
+        }
+
         private List<Reply> ValidateText()
         {
             List<Reply> replies;
@@ -181,14 +285,14 @@ namespace ArmaDialogueEditor
         {
             if (errors.Count == 0)
             {
-                status.ForeColor = SystemColors.ControlText;
+                status.ForeColor = palette[ThemeColor.InterfaceText];
                 status.Text = language.Text(UiText.NoErrors);
                 return;
             }
 
             int currentLine = document.LineAt(document.SelectionStart);
             SyntaxError error = errors.Find(item => item.Line == currentLine) ?? errors[0];
-            status.ForeColor = DialogueTextBox.ErrorColor;
+            status.ForeColor = palette[ThemeColor.Error];
             status.Text = language.Format(UiText.ErrorPosition, error.Line, error.Column, language.Text(error.Message));
         }
 
@@ -295,35 +399,79 @@ namespace ArmaDialogueEditor
                 return;
             }
 
-            using (var dialog = new FolderBrowserDialog { Description = language.Text(UiText.ExportFolder) })
+            string scenePath = ChooseScenePath();
+            if (scenePath == null)
+                return;
+
+            string title = language.Text(UiText.ExportTitle);
+            DialogResult choice = MessageBox.Show(this, language.Text(UiText.CreateInit), title,
+                MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+            if (choice == DialogResult.Cancel)
+                return;
+
+            bool includeInit = choice == DialogResult.Yes;
+            string folder = Path.GetDirectoryName(scenePath);
+            string sceneName = Path.GetFileName(scenePath);
+            var existing = new List<string>();
+            bool replaceScene = File.Exists(scenePath);
+            if (replaceScene)
+                existing.Add(sceneName);
+            bool replaceInit = includeInit && File.Exists(Path.Combine(folder, InitScriptName));
+            if (replaceInit)
+                existing.Add(InitScriptName);
+            if (existing.Count > 0 && MessageBox.Show(this,
+                language.Text(UiText.ReplaceFiles) + "\n" + string.Join("\n", existing), title,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+
+            if (TryFileAction(() => WriteExport(scenePath, DialogueScript.Scene(replies),
+                includeInit ? DialogueScript.Init(gameStyle) : null, replaceScene, replaceInit)))
             {
-                if (draftPath != null)
-                    dialog.SelectedPath = Path.GetDirectoryName(draftPath);
-                if (dialog.ShowDialog(this) != DialogResult.OK)
-                    return;
-
-                string folder = dialog.SelectedPath;
-                var existing = new List<string>();
-                foreach (string name in new[] { "scene1.sqf", "init.sqf" })
-                {
-                    if (File.Exists(Path.Combine(folder, name)))
-                        existing.Add(name);
-                }
-                if (existing.Count > 0 && MessageBox.Show(this,
-                    language.Text(UiText.ReplaceFiles) + "\n" + string.Join(", ", existing),
-                    language.Text(UiText.ExportTitle), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
-                    return;
-
-                if (TryFileAction(() => WriteExport(folder, DialogueScript.Scene(replies), DialogueScript.Init(gameStyle), existing)))
-                    MessageBox.Show(this, language.Text(UiText.ExportComplete) + "\n" + folder,
-                        language.Text(UiText.ExportTitle), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                string names = includeInit ? sceneName + "\n" + InitScriptName : sceneName;
+                MessageBox.Show(this, language.Format(UiText.ExportComplete, folder) + "\n\n" + names,
+                    title, MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 
-        private void WriteExport(string folder, string scene, string init, List<string> existing)
+        private string ChooseScenePath()
         {
-            string scenePath = Path.Combine(folder, "scene1.sqf");
-            string initPath = Path.Combine(folder, "init.sqf");
+            using (var dialog = new SaveFileDialog
+            {
+                Title = language.Text(UiText.SaveScene),
+                Filter = language.Text(UiText.SceneFilter) + " (*.sqf)|*.sqf",
+                FileName = "scene1.sqf",
+                DefaultExt = "sqf",
+                AddExtension = true,
+                OverwritePrompt = false
+            })
+            {
+                if (draftPath != null)
+                    dialog.InitialDirectory = Path.GetDirectoryName(draftPath);
+                while (dialog.ShowDialog(this) == DialogResult.OK)
+                {
+                    UiText? error = SceneNameError(Path.GetFileName(dialog.FileName));
+                    if (!error.HasValue)
+                        return dialog.FileName;
+                    ShowError(language.Text(error.Value));
+                }
+                return null;
+            }
+        }
+
+        private static UiText? SceneNameError(string name)
+        {
+            if (string.Equals(name, InitScriptName, StringComparison.OrdinalIgnoreCase))
+                return UiText.ReservedSceneName;
+            if (!string.Equals(Path.GetExtension(name), ".sqf", StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(Path.GetFileNameWithoutExtension(name)))
+                return UiText.UseSqf;
+            return null;
+        }
+
+        private void WriteExport(string scenePath, string scene, string init, bool replaceScene, bool replaceInit)
+        {
+            string folder = Path.GetDirectoryName(scenePath);
+            string initPath = Path.Combine(folder, InitScriptName);
             string stage = Path.Combine(folder, ".arma-dialogue-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(stage);
             string newScene = Path.Combine(stage, "scene1.new");
@@ -334,11 +482,15 @@ namespace ArmaDialogueEditor
             try
             {
                 File.WriteAllText(newScene, scene, Utf8);
-                File.WriteAllText(newInit, init, Utf8);
-                InstallFile(newScene, scenePath, oldScene, existing.Contains("scene1.sqf"));
+                if (init != null)
+                    File.WriteAllText(newInit, init, Utf8);
+                InstallFile(newScene, scenePath, oldScene, replaceScene);
+                if (init == null)
+                    return;
+
                 try
                 {
-                    InstallFile(newInit, initPath, oldInit, existing.Contains("init.sqf"));
+                    InstallFile(newInit, initPath, oldInit, replaceInit);
                 }
                 catch (Exception exportError)
                 {
@@ -352,7 +504,7 @@ namespace ArmaDialogueEditor
                     catch (Exception rollbackError)
                     {
                         keepBackup = true;
-                        throw new IOException(language.Format(UiText.ExportRollbackFailed, stage) +
+                        throw new IOException(language.Format(UiText.ExportRollbackFailed, Path.GetFileName(scenePath), stage) +
                             "\n" + exportError.Message + "\n" + rollbackError.Message, exportError);
                     }
                     throw;
@@ -405,17 +557,47 @@ namespace ArmaDialogueEditor
             using (var dialog = new FontDialog { Font = document.Font, ShowEffects = false })
             {
                 if (dialog.ShowDialog(this) == DialogResult.OK)
-                    document.Font = dialog.Font;
+                    ApplyEditorFont((Font)dialog.Font.Clone());
+            }
+        }
+
+        private void ApplyEditorFont(Font font)
+        {
+            Font previous = editorFont;
+            document.Font = font;
+            editorFont = font;
+            previous.Dispose();
+            SaveAppearance();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing && editorFont != null)
+            {
+                editorFont.Dispose();
+                editorFont = null;
             }
         }
 
         private void ChooseGameStyle()
         {
-            using (var dialog = new GameStyleDialog(gameStyle, language))
+            using (var dialog = new GameStyleDialog(gameStyle, language, palette))
             {
                 if (dialog.ShowDialog(this) == DialogResult.OK)
-                    gameStyle = dialog.Style;
+                    ApplyGameStyle(dialog.Style);
             }
+        }
+
+        private void ApplyGameStyle(GameStyle style)
+        {
+            gameStyle = style;
+            SaveAppearance();
+        }
+
+        private void SaveAppearance()
+        {
+            TryFileAction(() => AppearanceSettings.Save(appearancePath, editorFont, gameStyle));
         }
     }
 
@@ -427,7 +609,7 @@ namespace ArmaDialogueEditor
         private readonly Button actorColor;
         private readonly Button textColor;
 
-        internal GameStyleDialog(GameStyle style, UiLanguage language)
+        internal GameStyleDialog(GameStyle style, UiLanguage language, ThemePalette palette)
         {
             Text = language.Text(UiText.GameSubtitles);
             StartPosition = FormStartPosition.CenterParent;
@@ -449,9 +631,9 @@ namespace ArmaDialogueEditor
             };
             Controls.Add(grid);
 
-            actorSize = Number(0.1m, 10m, style.ActorSize);
-            textSize = Number(0.1m, 10m, style.TextSize);
-            pause = Number(0.1m, 600m, style.Pause);
+            actorSize = Number(GameStyle.MinSize, GameStyle.MaxSize, style.ActorSize);
+            textSize = Number(GameStyle.MinSize, GameStyle.MaxSize, style.TextSize);
+            pause = Number(GameStyle.MinPause, GameStyle.MaxPause, style.Pause);
             actorColor = ColorButton(style.ActorColor);
             textColor = ColorButton(style.TextColor);
             AddRow(grid, language.Text(UiText.ActorSize), actorSize);
@@ -468,6 +650,12 @@ namespace ArmaDialogueEditor
             grid.RowCount++;
             grid.Controls.Add(buttons, 0, 5);
             grid.SetColumnSpan(buttons, 2);
+            palette.StyleDialog(this);
+            foreach (NumericUpDown input in new[] { actorSize, textSize, pause })
+            {
+                input.BackColor = palette[ThemeColor.EditorBackground];
+                input.ForeColor = palette[ThemeColor.EditorText];
+            }
         }
 
         internal GameStyle Style
