@@ -29,6 +29,7 @@ namespace ArmaDialogueEditor
     internal sealed class Editor : Form
     {
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
+        private const string InitScriptName = "init.sqf";
         private readonly DialogueTextBox document;
         private readonly LineNumberMargin lineNumbers;
         private readonly Label status;
@@ -385,35 +386,79 @@ namespace ArmaDialogueEditor
                 return;
             }
 
-            using (var dialog = new FolderBrowserDialog { Description = language.Text(UiText.ExportFolder) })
+            string scenePath = ChooseScenePath();
+            if (scenePath == null)
+                return;
+
+            string title = language.Text(UiText.ExportTitle);
+            DialogResult choice = MessageBox.Show(this, language.Text(UiText.CreateInit), title,
+                MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+            if (choice == DialogResult.Cancel)
+                return;
+
+            bool includeInit = choice == DialogResult.Yes;
+            string folder = Path.GetDirectoryName(scenePath);
+            string sceneName = Path.GetFileName(scenePath);
+            var existing = new List<string>();
+            bool replaceScene = File.Exists(scenePath);
+            if (replaceScene)
+                existing.Add(sceneName);
+            bool replaceInit = includeInit && File.Exists(Path.Combine(folder, InitScriptName));
+            if (replaceInit)
+                existing.Add(InitScriptName);
+            if (existing.Count > 0 && MessageBox.Show(this,
+                language.Text(UiText.ReplaceFiles) + "\n" + string.Join("\n", existing), title,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+
+            if (TryFileAction(() => WriteExport(scenePath, DialogueScript.Scene(replies),
+                includeInit ? DialogueScript.Init(gameStyle) : null, replaceScene, replaceInit)))
             {
-                if (draftPath != null)
-                    dialog.SelectedPath = Path.GetDirectoryName(draftPath);
-                if (dialog.ShowDialog(this) != DialogResult.OK)
-                    return;
-
-                string folder = dialog.SelectedPath;
-                var existing = new List<string>();
-                foreach (string name in new[] { "scene1.sqf", "init.sqf" })
-                {
-                    if (File.Exists(Path.Combine(folder, name)))
-                        existing.Add(name);
-                }
-                if (existing.Count > 0 && MessageBox.Show(this,
-                    language.Text(UiText.ReplaceFiles) + "\n" + string.Join(", ", existing),
-                    language.Text(UiText.ExportTitle), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
-                    return;
-
-                if (TryFileAction(() => WriteExport(folder, DialogueScript.Scene(replies), DialogueScript.Init(gameStyle), existing)))
-                    MessageBox.Show(this, language.Text(UiText.ExportComplete) + "\n" + folder,
-                        language.Text(UiText.ExportTitle), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                string names = includeInit ? sceneName + "\n" + InitScriptName : sceneName;
+                MessageBox.Show(this, language.Format(UiText.ExportComplete, folder) + "\n\n" + names,
+                    title, MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 
-        private void WriteExport(string folder, string scene, string init, List<string> existing)
+        private string ChooseScenePath()
         {
-            string scenePath = Path.Combine(folder, "scene1.sqf");
-            string initPath = Path.Combine(folder, "init.sqf");
+            using (var dialog = new SaveFileDialog
+            {
+                Title = language.Text(UiText.SaveScene),
+                Filter = language.Text(UiText.SceneFilter) + " (*.sqf)|*.sqf",
+                FileName = "scene1.sqf",
+                DefaultExt = "sqf",
+                AddExtension = true,
+                OverwritePrompt = false
+            })
+            {
+                if (draftPath != null)
+                    dialog.InitialDirectory = Path.GetDirectoryName(draftPath);
+                while (dialog.ShowDialog(this) == DialogResult.OK)
+                {
+                    UiText? error = SceneNameError(Path.GetFileName(dialog.FileName));
+                    if (!error.HasValue)
+                        return dialog.FileName;
+                    ShowError(language.Text(error.Value));
+                }
+                return null;
+            }
+        }
+
+        private static UiText? SceneNameError(string name)
+        {
+            if (string.Equals(name, InitScriptName, StringComparison.OrdinalIgnoreCase))
+                return UiText.ReservedSceneName;
+            if (!string.Equals(Path.GetExtension(name), ".sqf", StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(Path.GetFileNameWithoutExtension(name)))
+                return UiText.UseSqf;
+            return null;
+        }
+
+        private void WriteExport(string scenePath, string scene, string init, bool replaceScene, bool replaceInit)
+        {
+            string folder = Path.GetDirectoryName(scenePath);
+            string initPath = Path.Combine(folder, InitScriptName);
             string stage = Path.Combine(folder, ".arma-dialogue-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(stage);
             string newScene = Path.Combine(stage, "scene1.new");
@@ -424,11 +469,15 @@ namespace ArmaDialogueEditor
             try
             {
                 File.WriteAllText(newScene, scene, Utf8);
-                File.WriteAllText(newInit, init, Utf8);
-                InstallFile(newScene, scenePath, oldScene, existing.Contains("scene1.sqf"));
+                if (init != null)
+                    File.WriteAllText(newInit, init, Utf8);
+                InstallFile(newScene, scenePath, oldScene, replaceScene);
+                if (init == null)
+                    return;
+
                 try
                 {
-                    InstallFile(newInit, initPath, oldInit, existing.Contains("init.sqf"));
+                    InstallFile(newInit, initPath, oldInit, replaceInit);
                 }
                 catch (Exception exportError)
                 {
@@ -442,7 +491,7 @@ namespace ArmaDialogueEditor
                     catch (Exception rollbackError)
                     {
                         keepBackup = true;
-                        throw new IOException(language.Format(UiText.ExportRollbackFailed, stage) +
+                        throw new IOException(language.Format(UiText.ExportRollbackFailed, Path.GetFileName(scenePath), stage) +
                             "\n" + exportError.Message + "\n" + rollbackError.Message, exportError);
                     }
                     throw;

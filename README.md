@@ -28,12 +28,12 @@ Under **Settings → Theme**, choose **Light**, **Dark**, **Gray**, or **Dark Bl
 
 **Settings → Editor Font** opens the Windows font picker. **Settings → In-Game Subtitles** sets the sizes and colors of the speaker name and dialogue text separately, along with the time between the starts of consecutive replies. Font and subtitle settings apply until the editor closes. Subtitle settings are written to the exported scripts.
 
-**File → Export SQF** (`Ctrl+E`) writes `scene1.sqf` and `init.sqf` to the selected folder and asks before replacing existing files. If your mission's `init.sqf` contains other code, export to a separate folder and copy the `fn_playDialog` definition into the existing file.
+Choose **File → Export SQF** (`Ctrl+E`) and enter a name for the scene, such as `scene2.sqf`. The editor asks whether to export `init.sqf` to the same folder and confirms before replacing any existing files. Choose **No** if your mission already defines `fn_playDialog`. If the mission has an `init.sqf` with other code and needs that function, export `init.sqf` to a separate folder and copy the definition into the mission's existing file.
 
-Place the exported scripts in your mission folder. After `init.sqf` runs, launch the scene from a trigger or another script. In multiplayer, launch it once on the server.
+Place the exported scripts in your mission folder. After `init.sqf` runs, launch the scene from a trigger or another script. Use the filename you entered during export. In multiplayer, launch it once on the server.
 
 ~~~sqf
-if (isServer) then { [] execVM "scene1.sqf"; };
+if (isServer) then { [] execVM "scene2.sqf"; };
 ~~~
 
 If the mission uses a `CfgRemoteExec` allowlist, allow `fn_playDialog`. The scene plays for players who are connected when it starts. [remoteExec documentation](https://community.bistudio.com/wiki/remoteExec)

@@ -28,12 +28,12 @@ Unter **Einstellungen → Farbschema** stehen **Hell**, **Dunkel**, **Grau** und
 
 **Einstellungen → Editor-Schriftart** öffnet die Windows-Schriftauswahl. Unter **Einstellungen → Untertitel im Spiel** können Sie Schriftgröße und Farbe für den Namen und den Dialogtext getrennt einstellen. Dort legen Sie auch die Zeit zwischen dem Beginn zweier aufeinanderfolgender Beiträge fest. Die Schrift- und Untertiteleinstellungen gelten bis zum Schließen des Editors. Die Untertiteleinstellungen werden in die exportierten Skripte geschrieben.
 
-**Datei → SQF exportieren** (`Strg+E`) speichert `scene1.sqf` und `init.sqf` im ausgewählten Ordner. Der Editor fragt nach, bevor er vorhandene Dateien ersetzt. Enthält die `init.sqf` Ihrer Mission bereits anderen Code, exportieren Sie in einen separaten Ordner und fügen Sie die Definition von `fn_playDialog` in die vorhandene Datei ein.
+Wählen Sie **Datei → SQF exportieren** (`Strg+E`) und geben Sie einen Namen für die Szene ein, etwa `scene2.sqf`. Der Editor fragt, ob `init.sqf` im selben Ordner exportiert werden soll. Vorhandene Dateien werden erst nach Bestätigung ersetzt. Wenn `fn_playDialog` in Ihrer Mission bereits definiert ist, wählen Sie **Nein**. Wenn die Funktion noch fehlt und die `init.sqf` Ihrer Mission anderen Code enthält, exportieren Sie `init.sqf` in einen separaten Ordner und fügen Sie die Funktionsdefinition in die vorhandene Missionsdatei ein.
 
-Kopieren Sie die exportierten Skripte in den Missionsordner. Sobald `init.sqf` ausgeführt wurde, starten Sie die Szene über einen Auslöser oder ein anderes Skript. Im Mehrspielermodus starten Sie die Szene einmal auf dem Server.
+Kopieren Sie die exportierten Skripte in den Missionsordner. Sobald `init.sqf` ausgeführt wurde, starten Sie die Szene über einen Auslöser oder ein anderes Skript. Verwenden Sie den beim Export eingegebenen Dateinamen. Im Mehrspielermodus starten Sie die Szene einmal auf dem Server.
 
 ~~~sqf
-if (isServer) then { [] execVM "scene1.sqf"; };
+if (isServer) then { [] execVM "scene2.sqf"; };
 ~~~
 
 Wenn die Mission in `CfgRemoteExec` eine Liste erlaubter Funktionen verwendet, muss `fn_playDialog` darin zugelassen sein. Die Szene wird für die Spieler abgespielt, die beim Start verbunden sind. [Dokumentation zu remoteExec](https://community.bistudio.com/wiki/remoteExec)

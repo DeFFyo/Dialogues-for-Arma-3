@@ -28,12 +28,12 @@
 
 **设置 → 编辑器字体** 会打开 Windows 字体选择窗口。通过 **设置 → 游戏内字幕**，可以分别调整角色名和台词的字号、颜色，并设置相邻两句台词开始之间的间隔。字体和字幕设置在关闭编辑器前有效。字幕设置会写入导出的脚本。
 
-**文件 → 导出 SQF**（`Ctrl+E`）将 `scene1.sqf` 和 `init.sqf` 保存到所选文件夹。替换现有文件前，编辑器会要求确认。如果任务的 `init.sqf` 已包含其他代码，请先导出到另一个文件夹，再将 `fn_playDialog` 的定义添加到现有文件中。
+选择 **文件 → 导出 SQF**（`Ctrl+E`），然后输入场景文件名，例如 `scene2.sqf`。编辑器会询问是否将 `init.sqf` 导出到同一文件夹，并在替换现有文件之前要求确认。如果任务已定义 `fn_playDialog`，请选择 **否**。如果任务仍需要该函数，而现有 `init.sqf` 已包含其他代码，请将 `init.sqf` 导出到另一个文件夹，再将函数定义添加到现有任务文件中。
 
-将导出的脚本放入任务文件夹。`init.sqf` 执行完毕后，在触发器或其他脚本中启动场景。在多人游戏中，请在服务器上启动一次。
+将导出的脚本放入任务文件夹。`init.sqf` 执行完毕后，在触发器或其他脚本中使用导出时输入的文件名启动场景。在多人游戏中，请在服务器上启动一次。
 
 ~~~sqf
-if (isServer) then { [] execVM "scene1.sqf"; };
+if (isServer) then { [] execVM "scene2.sqf"; };
 ~~~
 
 如果任务使用 `CfgRemoteExec` 允许列表，请允许调用 `fn_playDialog`。场景会向启动时在线的玩家播放。 [remoteExec 文档](https://community.bistudio.com/wiki/remoteExec)
