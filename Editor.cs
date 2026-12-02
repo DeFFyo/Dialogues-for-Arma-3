@@ -16,13 +16,22 @@ namespace ArmaDialogueEditor
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Editor(UiLanguage.Load(), PreferencePath("theme.txt")));
+            string appearancePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, AppearanceSettings.FileName);
+            Application.Run(new Editor(UiLanguage.Load(), SettingsDirectory, appearancePath));
+        }
+
+        internal static string SettingsDirectory
+        {
+            get
+            {
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "ArmaDialogueEditor");
+            }
         }
 
         internal static string PreferencePath(string fileName)
         {
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "ArmaDialogueEditor", fileName);
+            return Path.Combine(SettingsDirectory, fileName);
         }
     }
 
@@ -38,19 +47,23 @@ namespace ArmaDialogueEditor
         private readonly Dictionary<ThemePreset, ToolStripMenuItem> themeItems = new Dictionary<ThemePreset, ToolStripMenuItem>();
         private readonly ThemeSettings themes;
         private readonly string themePath;
+        private readonly string appearancePath;
         private ThemePalette palette;
         private UiLanguage language;
-        private GameStyle gameStyle = new GameStyle();
+        private Font editorFont;
+        private GameStyle gameStyle;
         private string draftPath;
         private string savedText = "";
         private List<SyntaxError> errors = new List<SyntaxError>();
 
-        internal Editor(UiLanguage language, string themePath)
+        internal Editor(UiLanguage language, string settingsDirectory, string appearancePath)
         {
             this.language = language;
-            this.themePath = themePath;
+            this.appearancePath = appearancePath;
+            themePath = Path.Combine(settingsDirectory, "theme.txt");
             themes = ThemeSettings.Load(themePath);
             palette = themes.Palette;
+            AppearanceSettings.Load(appearancePath, out editorFont, out gameStyle);
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(800, 540);
             MinimumSize = new Size(420, 260);
@@ -59,7 +72,7 @@ namespace ArmaDialogueEditor
             document = new DialogueTextBox
             {
                 Dock = DockStyle.Fill,
-                Font = new Font("Consolas", 12),
+                Font = editorFont,
                 AcceptsTab = true,
                 DetectUrls = false,
                 HideSelection = false,
@@ -544,7 +557,26 @@ namespace ArmaDialogueEditor
             using (var dialog = new FontDialog { Font = document.Font, ShowEffects = false })
             {
                 if (dialog.ShowDialog(this) == DialogResult.OK)
-                    document.Font = dialog.Font;
+                    ApplyEditorFont((Font)dialog.Font.Clone());
+            }
+        }
+
+        private void ApplyEditorFont(Font font)
+        {
+            Font previous = editorFont;
+            document.Font = font;
+            editorFont = font;
+            previous.Dispose();
+            SaveAppearance();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing && editorFont != null)
+            {
+                editorFont.Dispose();
+                editorFont = null;
             }
         }
 
@@ -553,8 +585,19 @@ namespace ArmaDialogueEditor
             using (var dialog = new GameStyleDialog(gameStyle, language, palette))
             {
                 if (dialog.ShowDialog(this) == DialogResult.OK)
-                    gameStyle = dialog.Style;
+                    ApplyGameStyle(dialog.Style);
             }
+        }
+
+        private void ApplyGameStyle(GameStyle style)
+        {
+            gameStyle = style;
+            SaveAppearance();
+        }
+
+        private void SaveAppearance()
+        {
+            TryFileAction(() => AppearanceSettings.Save(appearancePath, editorFont, gameStyle));
         }
     }
 
@@ -588,9 +631,9 @@ namespace ArmaDialogueEditor
             };
             Controls.Add(grid);
 
-            actorSize = Number(0.1m, 10m, style.ActorSize);
-            textSize = Number(0.1m, 10m, style.TextSize);
-            pause = Number(0.1m, 600m, style.Pause);
+            actorSize = Number(GameStyle.MinSize, GameStyle.MaxSize, style.ActorSize);
+            textSize = Number(GameStyle.MinSize, GameStyle.MaxSize, style.TextSize);
+            pause = Number(GameStyle.MinPause, GameStyle.MaxPause, style.Pause);
             actorColor = ColorButton(style.ActorColor);
             textColor = ColorButton(style.TextColor);
             AddRow(grid, language.Text(UiText.ActorSize), actorSize);

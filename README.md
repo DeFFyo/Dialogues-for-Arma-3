@@ -26,7 +26,7 @@ Line numbers appear on the left. Invalid lines are marked in red, and the messag
 
 Under **Settings → Theme**, choose **Light**, **Dark**, **Gray**, or **Dark Blue**. **Customize Theme** starts from the active palette and previews changes to the editor background and text, the interface background and text, and the error highlight. Save the result as **Custom**. The editor remembers both your active theme and your custom palette.
 
-**Settings → Editor Font** opens the Windows font picker. **Settings → In-Game Subtitles** sets the sizes and colors of the speaker name and dialogue text separately, along with the time between the starts of consecutive replies. Font and subtitle settings apply until the editor closes. Subtitle settings are written to the exported scripts.
+**Settings → Editor Font** opens the Windows font picker. **Settings → In-Game Subtitles** sets the sizes and colors of the speaker name and dialogue text separately, along with the time between the starts of consecutive replies. The editor writes both settings to `ArmaDialogueEditor.profile.xml` beside the executable and restores them after restart or rebuild. Keep the profile next to the executable if you move the editor. Subtitle settings are written to the exported scripts.
 
 Choose **File → Export SQF** (`Ctrl+E`) and enter a name for the scene, such as `scene2.sqf`. The editor asks whether to export `init.sqf` to the same folder and confirms before replacing any existing files. Choose **No** if your mission already defines `fn_playDialog`. If the mission has an `init.sqf` with other code and needs that function, export `init.sqf` to a separate folder and copy the definition into the mission's existing file.
 
