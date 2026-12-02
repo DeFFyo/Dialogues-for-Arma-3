@@ -14,7 +14,9 @@ namespace ArmaDialogueEditor
         DraftFilter, AllFiles, DraftName, OpenDraft, SaveDraft, UseTxt, EmptyDialogue,
         ExportFolder, ReplaceFiles, ExportTitle, ExportComplete, ExportRollbackFailed,
         AccessDenied, FileError, LanguageSaveFailed, ActorSize, ActorColor, ReplySize,
-        ReplyColor, Pause, Ok, Cancel
+        ReplyColor, Pause, Ok, Cancel, Theme, LightTheme, DarkTheme, GrayTheme, DarkBlueTheme,
+        CustomTheme, CustomizeTheme, SaveTheme, ThemeSaveFailed, ThemeEditorBackground,
+        ThemeEditorText, ThemeInterfaceBackground, ThemeInterfaceText, ThemeError
     }
 
     internal sealed class UiLanguage
@@ -73,7 +75,21 @@ namespace ArmaDialogueEditor
             { UiText.ReplyColor, new[] { "Dialogue text color", "Цвет текста", "Schriftfarbe des Dialogtexts", "台词颜色" } },
             { UiText.Pause, new[] { "Time between lines (sec)", "Пауза между репликами, сек.", "Zeit zwischen den Zeilen (Sek.)", "台词间隔（秒）" } },
             { UiText.Ok, new[] { "OK", "ОК", "OK", "确定" } },
-            { UiText.Cancel, new[] { "Cancel", "Отмена", "Abbrechen", "取消" } }
+            { UiText.Cancel, new[] { "Cancel", "Отмена", "Abbrechen", "取消" } },
+            { UiText.Theme, new[] { "Theme", "Тема", "Farbschema", "主题" } },
+            { UiText.LightTheme, new[] { "Light", "Светлая", "Hell", "浅色" } },
+            { UiText.DarkTheme, new[] { "Dark", "Тёмная", "Dunkel", "深色" } },
+            { UiText.GrayTheme, new[] { "Gray", "Серая", "Grau", "灰色" } },
+            { UiText.DarkBlueTheme, new[] { "Dark Blue", "Тёмно-голубая", "Dunkelblau", "深蓝色" } },
+            { UiText.CustomTheme, new[] { "Custom", "Своя", "Benutzerdefiniert", "自定义" } },
+            { UiText.CustomizeTheme, new[] { "Customize Theme…", "Настроить цвета…", "Farben anpassen…", "自定义配色…" } },
+            { UiText.SaveTheme, new[] { "Save Theme", "Сохранить тему", "Farbschema speichern", "保存主题" } },
+            { UiText.ThemeSaveFailed, new[] { "Could not save your theme preference.", "Не удалось сохранить тему.", "Das Farbschema konnte nicht gespeichert werden.", "无法保存主题设置。" } },
+            { UiText.ThemeEditorBackground, new[] { "Editor background", "Фон редактора", "Editor-Hintergrund", "编辑器背景" } },
+            { UiText.ThemeEditorText, new[] { "Editor text", "Текст редактора", "Editortext", "编辑器文字" } },
+            { UiText.ThemeInterfaceBackground, new[] { "Interface background", "Фон интерфейса", "Hintergrund der Oberfläche", "界面背景" } },
+            { UiText.ThemeInterfaceText, new[] { "Interface text", "Текст интерфейса", "Text der Oberfläche", "界面文字" } },
+            { UiText.ThemeError, new[] { "Error highlight", "Подсветка ошибок", "Fehlermarkierung", "错误高亮" } }
         };
 
         internal readonly CultureInfo Culture;
@@ -97,22 +113,14 @@ namespace ArmaDialogueEditor
             return string.Format(Culture, Text(key), args);
         }
 
-        private static string PreferencePath
-        {
-            get
-            {
-                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "ArmaDialogueEditor", "language.txt");
-            }
-        }
-
         internal static UiLanguage Load()
         {
             try
             {
-                if (File.Exists(PreferencePath))
+                string path = Program.PreferencePath("language.txt");
+                if (File.Exists(path))
                 {
-                    string code = File.ReadAllText(PreferencePath).Trim();
+                    string code = File.ReadAllText(path).Trim();
                     foreach (UiLanguage option in Options)
                         if (string.Equals(option.Culture.Name, code, StringComparison.OrdinalIgnoreCase))
                             return option;
@@ -130,7 +138,7 @@ namespace ArmaDialogueEditor
 
         internal void Save()
         {
-            string path = PreferencePath;
+            string path = Program.PreferencePath("language.txt");
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(path, Culture.Name);
         }

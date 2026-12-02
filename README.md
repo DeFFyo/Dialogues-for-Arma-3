@@ -24,6 +24,8 @@ Line numbers appear on the left. Invalid lines are marked in red, and the messag
 
 ## Configure and export
 
+Under **Settings → Theme**, choose **Light**, **Dark**, **Gray**, or **Dark Blue**. **Customize Theme** starts from the active palette and previews changes to the editor background and text, the interface background and text, and the error highlight. Save the result as **Custom**. The editor remembers both your active theme and your custom palette.
+
 **Settings → Editor Font** opens the Windows font picker. **Settings → In-Game Subtitles** sets the sizes and colors of the speaker name and dialogue text separately, along with the time between the starts of consecutive replies. Font and subtitle settings apply until the editor closes. Subtitle settings are written to the exported scripts.
 
 **File → Export SQF** (`Ctrl+E`) writes `scene1.sqf` and `init.sqf` to the selected folder and asks before replacing existing files. If your mission's `init.sqf` contains other code, export to a separate folder and copy the `fn_playDialog` definition into the existing file.

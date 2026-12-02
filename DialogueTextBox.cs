@@ -1,18 +1,43 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace ArmaDialogueEditor
 {
     internal sealed class DialogueTextBox : RichTextBox
     {
-        internal static readonly Color ErrorColor = Color.Firebrick;
+        internal Color ErrorColor { get; set; }
 
         private readonly List<int> lineStarts = new List<int> { 0 };
         private readonly HashSet<int> errorLines = new HashSet<int>();
 
         internal int LineCount { get { return lineStarts.Count; } }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            const int SetTextMode = 0x0459;
+            const int PlainTextWithUndo = 1 | 8;
+            // Use one format for the entire draft so theme colors never become undo entries.
+            SendMessage(Handle, SetTextMode, new IntPtr(PlainTextWithUndo), IntPtr.Zero);
+            base.OnHandleCreated(e);
+        }
+
+        internal void SetWordWrap(bool wrap)
+        {
+            // WinForms attempts to restore RTF when changing WordWrap recreates the native control.
+            string draft = Text;
+            int selectionStart = SelectionStart;
+            int selectionLength = SelectionLength;
+            WordWrap = wrap;
+            if (Text != draft)
+                Text = draft;
+            Select(selectionStart, selectionLength);
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        private static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
 
         protected override void OnTextChanged(EventArgs e)
         {
@@ -112,6 +137,8 @@ namespace ArmaDialogueEditor
     internal sealed class LineNumberMargin : Control
     {
         private readonly DialogueTextBox document;
+        private Color errorBackground;
+        private Color border;
 
         internal LineNumberMargin(DialogueTextBox document)
         {
@@ -134,9 +161,19 @@ namespace ArmaDialogueEditor
             Invalidate();
         }
 
+        internal void ApplyPalette(ThemePalette palette)
+        {
+            BackColor = palette[ThemeColor.InterfaceBackground];
+            ForeColor = palette[ThemeColor.InterfaceText];
+            errorBackground = palette.ErrorBackground;
+            border = palette.InterfaceBorder;
+            Invalidate();
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
-            using (var highlight = new SolidBrush(Color.MistyRose))
+            using (var highlight = new SolidBrush(errorBackground))
+            using (var borderPen = new Pen(border))
             {
                 document.VisitVisibleLines((line, top, bottom) =>
                 {
@@ -146,11 +183,11 @@ namespace ArmaDialogueEditor
                     if (top > -document.Font.Height)
                         TextRenderer.DrawText(e.Graphics, line.ToString(), document.Font,
                             new Rectangle(0, top, Width - 5, document.Font.Height),
-                            error ? DialogueTextBox.ErrorColor : ForeColor,
+                            error ? document.ErrorColor : ForeColor,
                             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
                 });
+                e.Graphics.DrawLine(borderPen, Width - 1, 0, Width - 1, Height);
             }
-            e.Graphics.DrawLine(SystemPens.ControlDark, Width - 1, 0, Width - 1, Height);
         }
     }
 }

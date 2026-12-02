@@ -16,7 +16,13 @@ namespace ArmaDialogueEditor
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Editor(UiLanguage.Load()));
+            Application.Run(new Editor(UiLanguage.Load(), PreferencePath("theme.txt")));
+        }
+
+        internal static string PreferencePath(string fileName)
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "ArmaDialogueEditor", fileName);
         }
     }
 
@@ -28,14 +34,22 @@ namespace ArmaDialogueEditor
         private readonly Label status;
         private readonly Dictionary<ToolStripMenuItem, UiText> menuLabels = new Dictionary<ToolStripMenuItem, UiText>();
         private readonly List<ToolStripMenuItem> languageItems = new List<ToolStripMenuItem>();
+        private readonly Dictionary<ThemePreset, ToolStripMenuItem> themeItems = new Dictionary<ThemePreset, ToolStripMenuItem>();
+        private readonly ThemeSettings themes;
+        private readonly string themePath;
+        private ThemePalette palette;
         private UiLanguage language;
         private GameStyle gameStyle = new GameStyle();
         private string draftPath;
         private string savedText = "";
         private List<SyntaxError> errors = new List<SyntaxError>();
 
-        internal Editor(UiLanguage language)
+        internal Editor(UiLanguage language, string themePath)
         {
+            this.language = language;
+            this.themePath = themePath;
+            themes = ThemeSettings.Load(themePath);
+            palette = themes.Palette;
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(800, 540);
             MinimumSize = new Size(420, 260);
@@ -87,7 +101,7 @@ namespace ArmaDialogueEditor
             wrap.CheckOnClick = true;
             wrap.CheckedChanged += (sender, args) =>
             {
-                document.WordWrap = wrap.Checked;
+                document.SetWordWrap(wrap.Checked);
                 document.Invalidate();
                 lineNumbers.Invalidate();
             };
@@ -106,13 +120,24 @@ namespace ArmaDialogueEditor
                 languages.DropDownItems.Add(item);
             }
             settings.DropDownItems.Add(languages);
+            var themeMenu = MenuLabel(UiText.Theme);
+            AddThemeItem(themeMenu, ThemePreset.Light, UiText.LightTheme);
+            AddThemeItem(themeMenu, ThemePreset.Dark, UiText.DarkTheme);
+            AddThemeItem(themeMenu, ThemePreset.Gray, UiText.GrayTheme);
+            AddThemeItem(themeMenu, ThemePreset.DarkBlue, UiText.DarkBlueTheme);
+            AddThemeItem(themeMenu, ThemePreset.Custom, UiText.CustomTheme);
+            themeMenu.DropDownItems.Add(new ToolStripSeparator());
+            themeMenu.DropDownItems.Add(Item(UiText.CustomizeTheme, CustomizeTheme));
+            settings.DropDownItems.Add(themeMenu);
 
             menu.Items.AddRange(new ToolStripItem[] { file, view, settings });
             MainMenuStrip = menu;
             Controls.Add(menu);
             FormClosing += (sender, args) => args.Cancel = !ConfirmDiscard();
             ActiveControl = document;
+            HandleCreated += (sender, args) => palette.ApplyCaption(Handle);
             ApplyLanguage(language);
+            ApplyTheme();
             ValidateText();
         }
 
@@ -160,6 +185,71 @@ namespace ArmaDialogueEditor
             }
         }
 
+        private void AddThemeItem(ToolStripMenuItem menu, ThemePreset preset, UiText label)
+        {
+            ToolStripMenuItem item = Item(label, () => SelectTheme(preset));
+            themeItems.Add(preset, item);
+            menu.DropDownItems.Add(item);
+        }
+
+        private void ApplyTheme()
+        {
+            foreach (var item in themeItems)
+                item.Value.Checked = item.Key == themes.Selected;
+            themeItems[ThemePreset.Custom].Enabled = themes.Custom != null;
+            ApplyPalette(themes.Palette);
+        }
+
+        private void ApplyPalette(ThemePalette selected)
+        {
+            palette = selected;
+            document.BackColor = palette[ThemeColor.EditorBackground];
+            document.ForeColor = palette[ThemeColor.EditorText];
+            document.ErrorColor = palette[ThemeColor.Error];
+            document.Invalidate();
+            lineNumbers.ApplyPalette(palette);
+            status.BackColor = palette[ThemeColor.InterfaceBackground];
+            MainMenuStrip.BackColor = palette[ThemeColor.InterfaceBackground];
+            MainMenuStrip.Renderer = new ThemeMenuRenderer(palette);
+            if (IsHandleCreated)
+                palette.ApplyCaption(Handle);
+            RefreshStatus();
+        }
+
+        private void SelectTheme(ThemePreset preset)
+        {
+            themes.Selected = preset;
+            ApplyTheme();
+            try
+            {
+                themes.Save(themePath);
+            }
+            catch (IOException)
+            {
+                ShowError(language.Text(UiText.ThemeSaveFailed));
+            }
+            catch (UnauthorizedAccessException)
+            {
+                ShowError(language.Text(UiText.ThemeSaveFailed));
+            }
+        }
+
+        private void CustomizeTheme()
+        {
+            using (var dialog = new ThemeDialog(language, themes.Palette, ApplyPalette))
+            {
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                {
+                    themes.Custom = dialog.Palette;
+                    SelectTheme(ThemePreset.Custom);
+                }
+                else
+                {
+                    ApplyPalette(themes.Palette);
+                }
+            }
+        }
+
         private List<Reply> ValidateText()
         {
             List<Reply> replies;
@@ -181,14 +271,14 @@ namespace ArmaDialogueEditor
         {
             if (errors.Count == 0)
             {
-                status.ForeColor = SystemColors.ControlText;
+                status.ForeColor = palette[ThemeColor.InterfaceText];
                 status.Text = language.Text(UiText.NoErrors);
                 return;
             }
 
             int currentLine = document.LineAt(document.SelectionStart);
             SyntaxError error = errors.Find(item => item.Line == currentLine) ?? errors[0];
-            status.ForeColor = DialogueTextBox.ErrorColor;
+            status.ForeColor = palette[ThemeColor.Error];
             status.Text = language.Format(UiText.ErrorPosition, error.Line, error.Column, language.Text(error.Message));
         }
 
@@ -411,7 +501,7 @@ namespace ArmaDialogueEditor
 
         private void ChooseGameStyle()
         {
-            using (var dialog = new GameStyleDialog(gameStyle, language))
+            using (var dialog = new GameStyleDialog(gameStyle, language, palette))
             {
                 if (dialog.ShowDialog(this) == DialogResult.OK)
                     gameStyle = dialog.Style;
@@ -427,7 +517,7 @@ namespace ArmaDialogueEditor
         private readonly Button actorColor;
         private readonly Button textColor;
 
-        internal GameStyleDialog(GameStyle style, UiLanguage language)
+        internal GameStyleDialog(GameStyle style, UiLanguage language, ThemePalette palette)
         {
             Text = language.Text(UiText.GameSubtitles);
             StartPosition = FormStartPosition.CenterParent;
@@ -468,6 +558,12 @@ namespace ArmaDialogueEditor
             grid.RowCount++;
             grid.Controls.Add(buttons, 0, 5);
             grid.SetColumnSpan(buttons, 2);
+            palette.StyleDialog(this);
+            foreach (NumericUpDown input in new[] { actorSize, textSize, pause })
+            {
+                input.BackColor = palette[ThemeColor.EditorBackground];
+                input.ForeColor = palette[ThemeColor.EditorText];
+            }
         }
 
         internal GameStyle Style

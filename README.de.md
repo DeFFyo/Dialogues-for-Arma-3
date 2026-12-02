@@ -24,6 +24,8 @@ Links stehen die Zeilennummern. Fehlerhafte Zeilen sind rot markiert. Unten zeig
 
 ## Einstellungen und Export
 
+Unter **Einstellungen → Farbschema** stehen **Hell**, **Dunkel**, **Grau** und **Dunkelblau** zur Auswahl. **Farben anpassen** übernimmt die aktive Farbpalette als Ausgangspunkt und zeigt Änderungen an Hintergrund und Text des Editors, an der Oberfläche und an der Fehlermarkierung sofort an. Speichern Sie das Ergebnis als **Benutzerdefiniert**. Der Editor merkt sich das aktive Farbschema und die eigene Farbpalette.
+
 **Einstellungen → Editor-Schriftart** öffnet die Windows-Schriftauswahl. Unter **Einstellungen → Untertitel im Spiel** können Sie Schriftgröße und Farbe für den Namen und den Dialogtext getrennt einstellen. Dort legen Sie auch die Zeit zwischen dem Beginn zweier aufeinanderfolgender Beiträge fest. Die Schrift- und Untertiteleinstellungen gelten bis zum Schließen des Editors. Die Untertiteleinstellungen werden in die exportierten Skripte geschrieben.
 
 **Datei → SQF exportieren** (`Strg+E`) speichert `scene1.sqf` und `init.sqf` im ausgewählten Ordner. Der Editor fragt nach, bevor er vorhandene Dateien ersetzt. Enthält die `init.sqf` Ihrer Mission bereits anderen Code, exportieren Sie in einen separaten Ordner und fügen Sie die Definition von `fn_playDialog` in die vorhandene Datei ein.
