@@ -28,7 +28,9 @@ Under **Settings → Theme**, choose **Light**, **Dark**, **Gray**, or **Dark Bl
 
 **Settings → Editor Font** opens the Windows font picker. **Settings → In-Game Subtitles** sets the sizes and colors of the speaker name and dialogue text separately, along with the time between the starts of consecutive replies. The editor writes both settings to `ArmaDialogueEditor.profile.xml` beside the executable and restores them after restart or rebuild. Keep the profile next to the executable if you move the editor. Subtitle settings are written to the exported scripts.
 
-Choose **File → Export SQF** (`Ctrl+E`) and enter a name for the scene, such as `scene2.sqf`. The editor asks whether to export `init.sqf` to the same folder and confirms before replacing any existing files. Choose **No** if your mission already defines `fn_playDialog`. If the mission has an `init.sqf` with other code and needs that function, export `init.sqf` to a separate folder and copy the definition into the mission's existing file.
+Choose **File → Export SQF** (`Ctrl+E`) and enter a name for the scene, such as `scene2.sqf`. The editor asks before creating `init.sqf` or updating subtitle settings in a recognized `fn_playDialog` block. If the settings already match, the prompt is skipped. When the block is updated, the previous file is saved as `Backups\init.sqf.backup`.
+
+If the editor cannot identify its generated block, it keeps the existing `init.sqf` and exports the scene. If the mission needs `fn_playDialog`, export to a separate folder and copy the function into the mission's `init.sqf`.
 
 Place the exported scripts in your mission folder. After `init.sqf` runs, launch the scene from a trigger or another script. Use the filename you entered during export. In multiplayer, launch it once on the server.
 

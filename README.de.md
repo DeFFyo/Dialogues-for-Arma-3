@@ -28,7 +28,9 @@ Unter **Einstellungen → Farbschema** stehen **Hell**, **Dunkel**, **Grau** und
 
 **Einstellungen → Editor-Schriftart** öffnet die Windows-Schriftauswahl. Unter **Einstellungen → Untertitel im Spiel** können Sie Schriftgröße und Farbe für den Namen und den Dialogtext getrennt einstellen. Dort legen Sie auch die Zeit zwischen dem Beginn zweier aufeinanderfolgender Beiträge fest. Der Editor speichert diese Einstellungen in `ArmaDialogueEditor.profile.xml` neben der EXE und stellt sie nach einem Neustart oder einer erneuten Kompilierung wieder her. Verschieben Sie beim Umzug des Editors auch die Profildatei. Die Untertiteleinstellungen werden in die exportierten Skripte geschrieben.
 
-Wählen Sie **Datei → SQF exportieren** (`Strg+E`) und geben Sie einen Namen für die Szene ein, etwa `scene2.sqf`. Der Editor fragt, ob `init.sqf` im selben Ordner exportiert werden soll. Vorhandene Dateien werden erst nach Bestätigung ersetzt. Wenn `fn_playDialog` in Ihrer Mission bereits definiert ist, wählen Sie **Nein**. Wenn die Funktion noch fehlt und die `init.sqf` Ihrer Mission anderen Code enthält, exportieren Sie `init.sqf` in einen separaten Ordner und fügen Sie die Funktionsdefinition in die vorhandene Missionsdatei ein.
+Wählen Sie **Datei → SQF exportieren** (`Strg+E`) und geben Sie einen Namen für die Szene ein, etwa `scene2.sqf`. Der Editor fragt nach, bevor er `init.sqf` erstellt oder die Untertiteleinstellungen in einem erkannten `fn_playDialog`-Block aktualisiert. Stimmen die Einstellungen überein, entfällt die Abfrage. Bei einer Aktualisierung wird die bisherige Datei als `Backups\init.sqf.backup` gesichert.
+
+Kann der Editor seinen Block nicht erkennen, exportiert er die Szene und behält die vorhandene `init.sqf` bei. Benötigt die Mission `fn_playDialog`, exportieren Sie in einen separaten Ordner und fügen Sie die Funktion in die `init.sqf` der Mission ein.
 
 Kopieren Sie die exportierten Skripte in den Missionsordner. Sobald `init.sqf` ausgeführt wurde, starten Sie die Szene über einen Auslöser oder ein anderes Skript. Verwenden Sie den beim Export eingegebenen Dateinamen. Im Mehrspielermodus starten Sie die Szene einmal auf dem Server.
 

@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace ArmaDialogueEditor
 {
@@ -53,6 +54,8 @@ namespace ArmaDialogueEditor
 
     internal static class DialogueScript
     {
+        private static readonly Regex InitBlocks = CreateInitPattern();
+
         internal static List<SyntaxError> Parse(string source, out List<Reply> replies)
         {
             replies = new List<Reply>();
@@ -147,9 +150,7 @@ namespace ArmaDialogueEditor
                 .Replace("\"", "\"\"") + "\"";
         }
 
-        internal static string Init(GameStyle style)
-        {
-            return string.Format(CultureInfo.InvariantCulture, @"fn_playDialog = {{
+        private const string InitTemplate = @"fn_playDialog = {{
     if (!hasInterface) exitWith {{}};
     params [[""_lines"", []]];
     if (_lines isEqualTo []) exitWith {{}};
@@ -163,8 +164,66 @@ namespace ArmaDialogueEditor
         cutText [_structuredString, ""PLAIN DOWN"", 1, true, true];
         if (_forEachIndex < (count _lines - 1)) then {{ sleep {4:0.##}; }};
     }} forEach _lines;
-}};
-", style.ActorSize, HtmlColor(style.ActorColor), style.TextSize, HtmlColor(style.TextColor), style.Pause);
+}};";
+
+        internal static string Init(GameStyle style)
+        {
+            return string.Format(CultureInfo.InvariantCulture, InitTemplate, style.ActorSize,
+                HtmlColor(style.ActorColor), style.TextSize, HtmlColor(style.TextColor), style.Pause) + Environment.NewLine;
+        }
+
+        private static Regex CreateInitPattern()
+        {
+            // Use the export template to recognize both older and newly generated blocks.
+            string block = string.Format(CultureInfo.InvariantCulture, InitTemplate,
+                "@ACTOR_SIZE@", "@ACTOR_COLOR@", "@TEXT_SIZE@", "@TEXT_COLOR@", "@PAUSE@");
+            string pattern = Regex.Escape(block.Replace("\r\n", "\n")).Replace(@"\n", @"\r?\n");
+            const string number = @"(?<value>[0-9]{1,3}(?:\.[0-9]{1,2})?)";
+            const string color = @"(?<value>#[0-9a-fA-F]{6})";
+            pattern = pattern.Replace("@ACTOR_SIZE@", number).Replace("@ACTOR_COLOR@", color)
+                .Replace("@TEXT_SIZE@", number).Replace("@TEXT_COLOR@", color).Replace("@PAUSE@", number);
+
+            // Consume SQF comments and strings before looking for a definition.
+            return new Regex(@"(?:(?:^|\A\uFEFF)[ \t]*" + pattern +
+                @")|//[^\r\n]*|/\*[\s\S]*?(?:\*/|\z)|""(?:[^""]|"""")*(?:""|\z)|'(?:[^']|'')*(?:'|\z)",
+                RegexOptions.Multiline);
+        }
+
+        internal static bool TryUpdateInit(string source, GameStyle style, out string updated)
+        {
+            updated = source;
+            CaptureCollection values = null;
+            foreach (Match match in InitBlocks.Matches(source))
+            {
+                if (!match.Groups["value"].Success)
+                    continue;
+                if (values != null)
+                    return false;
+                values = match.Groups["value"].Captures;
+            }
+            if (values == null)
+                return false;
+
+            string[] desired = {
+                style.ActorSize.ToString("0.##", CultureInfo.InvariantCulture), HtmlColor(style.ActorColor),
+                style.TextSize.ToString("0.##", CultureInfo.InvariantCulture), HtmlColor(style.TextColor),
+                style.Pause.ToString("0.##", CultureInfo.InvariantCulture)
+            };
+            StringBuilder result = null;
+            for (int i = desired.Length - 1; i >= 0; i--)
+            {
+                Capture value = values[i];
+                string current = value.Value[0] == '#' ? value.Value :
+                    decimal.Parse(value.Value, CultureInfo.InvariantCulture).ToString("0.##", CultureInfo.InvariantCulture);
+                if (string.Equals(current, desired[i], StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (result == null)
+                    result = new StringBuilder(source);
+                result.Remove(value.Index, value.Length).Insert(value.Index, desired[i]);
+            }
+            if (result != null)
+                updated = result.ToString();
+            return true;
         }
 
         internal static string HtmlColor(Color color)
