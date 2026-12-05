@@ -6,6 +6,7 @@ using System.Threading;
 
 namespace ArmaDialogueEditor
 {
+    // Общие ключи связывают меню, сообщения и ошибки разбора с их переводами.
     internal enum UiText
     {
         AppTitle, Untitled, File, New, Open, Save, SaveAs, Export, Exit, View, WordWrap,
@@ -22,6 +23,7 @@ namespace ArmaDialogueEditor
 
     internal sealed class UiLanguage
     {
+        // Последний аргумент указывает столбец языка в каждой строке таблицы переводов ниже.
         internal static readonly UiLanguage[] Options =
         {
             new UiLanguage("en-US", "English", 0),
@@ -116,11 +118,13 @@ namespace ArmaDialogueEditor
             return Strings[key][column];
         }
 
+        // Подставляет аргументы в переведённое сообщение с учётом выбранной культуры.
         internal string Format(UiText key, params object[] args)
         {
             return string.Format(Culture, Text(key), args);
         }
 
+        // Сначала читаем сохранённый код языка. Запасной выбор — язык интерфейса системы, затем английский.
         internal static UiLanguage Load()
         {
             try

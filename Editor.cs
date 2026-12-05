@@ -9,6 +9,7 @@ using System.Windows.Forms;
 
 namespace ArmaDialogueEditor
 {
+    // Точка входа WinForms. Профиль шрифта и субтитров лежит рядом с программой, а язык и тема — в LocalAppData.
     internal static class Program
     {
         [STAThread]
@@ -35,6 +36,7 @@ namespace ArmaDialogueEditor
         }
     }
 
+    // Главное окно связывает текст черновика с проверкой синтаксиса, файловыми командами и экспортом сцены.
     internal sealed class Editor : Form
     {
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
@@ -54,6 +56,7 @@ namespace ArmaDialogueEditor
         private Font editorFont;
         private GameStyle gameStyle;
         private string draftPath;
+        // Снимок последнего сохранённого или открытого текста нужен для звёздочки в заголовке и запроса при закрытии.
         private string savedText = "";
         private List<SyntaxError> errors = new List<SyntaxError>();
 
@@ -90,12 +93,14 @@ namespace ArmaDialogueEditor
             };
             status.MaximumSize = new Size(ClientSize.Width, 0);
             ClientSizeChanged += (sender, args) => status.MaximumSize = new Size(ClientSize.Width, 0);
+            // Правка запускает повторный разбор, а перемещение курсора обновляет сообщение для текущей строки.
             document.TextChanged += (sender, args) => ValidateText();
             document.SelectionChanged += (sender, args) => RefreshStatus();
             Controls.Add(document);
             Controls.Add(lineNumbers);
             Controls.Add(status);
 
+            // Здесь команды меню и сочетания клавиш привязываются к одним и тем же обработчикам.
             var menu = new MenuStrip();
             var file = MenuLabel(UiText.File);
             file.DropDownItems.AddRange(new ToolStripItem[]
@@ -156,6 +161,7 @@ namespace ArmaDialogueEditor
             ValidateText();
         }
 
+        // Сохраняет ключ перевода для каждого пункта, чтобы переключать язык уже открытого окна.
         private ToolStripMenuItem MenuLabel(UiText label)
         {
             var item = new ToolStripMenuItem();
@@ -207,6 +213,7 @@ namespace ArmaDialogueEditor
             menu.DropDownItems.Add(item);
         }
 
+        // Согласует отметки в меню с выбранной темой и передаёт её палитру элементам окна.
         private void ApplyTheme()
         {
             foreach (var item in themeItems)
@@ -249,6 +256,7 @@ namespace ArmaDialogueEditor
             }
         }
 
+        // Окно выбора показывает цвета сразу. Подтверждение сохраняет палитру, отмена возвращает выбранную ранее тему.
         private void CustomizeTheme()
         {
             using (var dialog = new ThemeDialog(language, themes.Palette, ApplyPalette))
@@ -265,6 +273,7 @@ namespace ArmaDialogueEditor
             }
         }
 
+        // Один разбор даёт реплики для экспорта и координаты ошибок для рамок, номеров строк и строки состояния.
         private List<Reply> ValidateText()
         {
             List<Reply> replies;
@@ -297,6 +306,7 @@ namespace ArmaDialogueEditor
             status.Text = language.Format(UiText.ErrorPosition, error.Line, error.Column, language.Text(error.Message));
         }
 
+        // F8 выделяет ошибку текущей строки или первую в списке. Повторное нажатие на выделенной ошибке переходит к следующей.
         private void GoToError()
         {
             if (errors.Count == 0)
@@ -319,6 +329,7 @@ namespace ArmaDialogueEditor
             RefreshStatus();
         }
 
+        // При открытии или создании черновика задаёт новую точку отсчёта для изменений и очищает историю отмены.
         private void SetDraft(string path, string content)
         {
             draftPath = path;
@@ -328,6 +339,7 @@ namespace ArmaDialogueEditor
             RefreshTitle();
         }
 
+        // Возвращает разрешение сменить документ или закрыть окно с учётом ответа пользователя и результата сохранения.
         private bool ConfirmDiscard()
         {
             if (document.Text == savedText)
@@ -354,6 +366,7 @@ namespace ArmaDialogueEditor
             }
         }
 
+        // Сохраняет редактируемый текст. Для нового черновика и команды «Сохранить как» запрашивает путь.
         private bool SaveDraft(bool saveAs)
         {
             string path = draftPath;
@@ -386,6 +399,7 @@ namespace ArmaDialogueEditor
             });
         }
 
+        // К выбору файла сцены переходим, когда черновик содержит хотя бы одну реплику и прошёл проверку.
         private void Export()
         {
             List<Reply> replies = ValidateText();
@@ -443,6 +457,7 @@ namespace ArmaDialogueEditor
                     updatedInit = null;
             }
 
+            // Замена ранее экспортированной сцены требует отдельного подтверждения.
             bool replaceScene = File.Exists(scenePath);
             if (replaceScene && MessageBox.Show(this, language.Text(UiText.ReplaceFiles) + "\n" + sceneName, title,
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
@@ -489,6 +504,7 @@ namespace ArmaDialogueEditor
             }
         }
 
+        // Имя init.sqf зарезервировано для запуска миссии. Файлу сцены нужно другое имя с расширением .sqf.
         private static UiText? SceneNameError(string name)
         {
             if (string.Equals(name, InitScriptName, StringComparison.OrdinalIgnoreCase))
@@ -499,6 +515,7 @@ namespace ArmaDialogueEditor
             return null;
         }
 
+        // Готовит файлы во временной папке рядом со сценой, затем устанавливает сцену и, при необходимости, init.sqf.
         private void WriteExport(string scenePath, string scene, string init, bool replaceScene, string originalInit)
         {
             string folder = Path.GetDirectoryName(scenePath);
@@ -526,6 +543,7 @@ namespace ArmaDialogueEditor
                     }
                     else
                     {
+                        // Повторно сверяем init.sqf с прочитанной версией на случай правок во время выбора параметров экспорта.
                         if (Utf8.GetString(File.ReadAllBytes(initPath)) != originalInit)
                             throw new IOException(language.Text(UiText.InitChangedDuringExport));
                         string backup = Path.Combine(folder, InitBackupPath);
@@ -533,6 +551,7 @@ namespace ArmaDialogueEditor
                         File.Replace(newInit, initPath, backup);
                     }
                 }
+                // Если запись init.sqf сорвалась, возвращаем прежнюю сцену или удаляем только что созданную.
                 catch (Exception exportError)
                 {
                     try
@@ -544,6 +563,7 @@ namespace ArmaDialogueEditor
                     }
                     catch (Exception rollbackError)
                     {
+                        // При сбое восстановления оставляем рабочие файлы на диске и сообщаем пользователю путь.
                         keepBackup = true;
                         throw new IOException(language.Format(UiText.ExportRollbackFailed, Path.GetFileName(scenePath), stage) +
                             "\n" + exportError.Message + "\n" + rollbackError.Message, exportError);
@@ -570,6 +590,7 @@ namespace ArmaDialogueEditor
                 File.Move(source, destination);
         }
 
+        // Показывает ошибки доступа, чтения, записи и кодировки в окне редактора. Прочие исключения передаются вызывающему коду.
         private bool TryFileAction(Action action)
         {
             try
@@ -602,6 +623,7 @@ namespace ArmaDialogueEditor
             }
         }
 
+        // После замены освобождаем прежний шрифт, которым владела форма, и сохраняем выбор в профиле.
         private void ApplyEditorFont(Font font)
         {
             Font previous = editorFont;
@@ -642,6 +664,7 @@ namespace ArmaDialogueEditor
         }
     }
 
+    // Окно редактирует размеры, цвета и паузу субтитров. Главное окно забирает значения после нажатия «ОК».
     internal sealed class GameStyleDialog : Form
     {
         private readonly NumericUpDown actorSize;
