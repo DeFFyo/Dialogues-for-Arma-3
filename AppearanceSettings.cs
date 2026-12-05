@@ -7,6 +7,7 @@ using System.Xml.Linq;
 
 namespace ArmaDialogueEditor
 {
+    // Читает и записывает две части XML-профиля — шрифт черновика и оформление игровых субтитров.
     internal static class AppearanceSettings
     {
         internal const string FileName = "ArmaDialogueEditor.profile.xml";
@@ -19,6 +20,7 @@ namespace ArmaDialogueEditor
             gameStyle = ReadGameStyle(profile == null ? null : profile.Element("gameSubtitles"));
         }
 
+        // При ошибке чтения или неподходящем корневом элементе вызывающий код использует исходные настройки.
         private static XElement ReadProfile(string path)
         {
             try
@@ -39,6 +41,7 @@ namespace ArmaDialogueEditor
             catch (XmlException) { return null; }
         }
 
+        // Проверяет семейство, размер и флаги начертания. При ошибке используется Consolas размером 12 пунктов.
         private static Font ReadEditorFont(XElement node)
         {
             if (node != null)
@@ -59,6 +62,7 @@ namespace ArmaDialogueEditor
             return new Font("Consolas", 12);
         }
 
+        // Применяет настройки субтитров целиком после проверки всех полей. Одного неверного значения достаточно для возврата к исходному стилю.
         private static GameStyle ReadGameStyle(XElement node)
         {
             var style = new GameStyle();
@@ -96,6 +100,7 @@ namespace ArmaDialogueEditor
             profile.Save(path);
         }
 
+        // В XML десятичный разделитель — точка. Диапазон допустимых значений общий с окном настройки субтитров.
         private static bool TryReadNumber(string value, decimal minimum, decimal maximum, out decimal number)
         {
             return decimal.TryParse(value, NumberStyles.AllowDecimalPoint, Invariant, out number) &&

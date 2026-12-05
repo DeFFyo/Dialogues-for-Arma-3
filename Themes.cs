@@ -8,8 +8,10 @@ using System.Windows.Forms;
 namespace ArmaDialogueEditor
 {
     internal enum ThemePreset { Light, Dark, Gray, DarkBlue, Custom }
+    // Порядок значений задаёт позиции цветов во встроенных палитрах и в файле пользовательской темы.
     internal enum ThemeColor { EditorBackground, EditorText, InterfaceBackground, InterfaceText, Error }
 
+    // Хранит базовые цвета и смешивает их для рамок, фона ошибок и состояний кнопок.
     internal sealed class ThemePalette
     {
         private readonly Color[] colors;
@@ -37,6 +39,7 @@ namespace ArmaDialogueEditor
                 (background.B * remaining + foreground.B * percent) / 100);
         }
 
+        // Передаёт цвета заголовка диспетчеру окон Windows. При высокой контрастности сохраняются системные цвета.
         internal void ApplyCaption(IntPtr handle)
         {
             if (SystemInformation.HighContrast)
@@ -72,8 +75,10 @@ namespace ArmaDialogueEditor
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
     }
 
+    // Первая строка файла темы хранит выбранный вариант, вторая при наличии содержит пользовательские цвета RGB.
     internal sealed class ThemeSettings
     {
+        // Порядок встроенных тем соответствует значениям ThemePreset до Custom.
         private static readonly ThemePalette[] Presets =
         {
             new ThemePalette(0xFFFFFF, 0x22262A, 0xF2F4F7, 0x24292F, 0xA72B35),
@@ -138,6 +143,7 @@ namespace ArmaDialogueEditor
         }
     }
 
+    // Рисует текст, стрелки подменю и галочки выбора в цветах активной темы.
     internal sealed class ThemeMenuRenderer : ToolStripProfessionalRenderer
     {
         private readonly Color text;
@@ -171,6 +177,7 @@ namespace ArmaDialogueEditor
         }
     }
 
+    // Сопоставляет фон, границу и выделение палитры со стандартными состояниями меню WinForms.
     internal sealed class ThemeMenuColors : ProfessionalColorTable
     {
         private readonly Color background;
@@ -202,6 +209,7 @@ namespace ArmaDialogueEditor
         public override Color SeparatorLight { get { return background; } }
     }
 
+    // Редактирует копию палитры и передаёт изменения главному окну для предварительного просмотра.
     internal sealed class ThemeDialog : Form
     {
         private readonly int[] colors;

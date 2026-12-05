@@ -4,9 +4,11 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace ArmaDialogueEditor
 {
+    // Одна разобранная реплика хранит имя говорящего и текст для показа.
     internal sealed class Reply
     {
         internal readonly string Actor;
@@ -19,6 +21,7 @@ namespace ArmaDialogueEditor
         }
     }
 
+    // Offset и Length задают выделение в редакторе. Строка и столбец для пользователя отсчитываются от единицы.
     internal sealed class SyntaxError
     {
         internal readonly int Offset;
@@ -37,6 +40,7 @@ namespace ArmaDialogueEditor
         }
     }
 
+    // Размеры и цвета относятся к субтитрам в игре. Pause задаёт интервал между репликами в секундах.
     internal sealed class GameStyle
     {
         internal const decimal MinSize = 0.1m;
@@ -53,6 +57,9 @@ namespace ArmaDialogueEditor
 
     internal static class DialogueScript
     {
+        private static readonly Regex InitBlocks = CreateInitPattern();
+
+        // Собирает корректные реплики по порядку и до одной ошибки на каждую строку черновика.
         internal static List<SyntaxError> Parse(string source, out List<Reply> replies)
         {
             replies = new List<Reply>();
@@ -69,6 +76,7 @@ namespace ArmaDialogueEditor
                     if (error != null)
                         errors.Add(error);
 
+                    // ReadLine пропускает символы конца строки. Учитываем их длину, чтобы выделить ошибку в исходном тексте.
                     offset += line.Length;
                     if (offset < source.Length && source[offset] == '\r')
                         offset++;
@@ -79,6 +87,7 @@ namespace ArmaDialogueEditor
             return errors;
         }
 
+        // В одной строке допускается несколько записей вида «Имя: текст;». Между записями // начинает комментарий до конца строки.
         private static SyntaxError ParseLine(string line, int lineNumber, int offset, List<Reply> replies)
         {
             int start = 0;
@@ -100,6 +109,7 @@ namespace ArmaDialogueEditor
                     return Error(offset, lineNumber, start, separator + 1, UiText.MissingActor);
 
                 int end = separator + 1;
+                // В тексте реплики \; означает обычную точку с запятой, а \\ даёт один обратный слеш.
                 var text = new StringBuilder();
                 while (end < line.Length && line[end] != ';')
                 {
@@ -125,6 +135,7 @@ namespace ArmaDialogueEditor
             return new SyntaxError(offset + start, Math.Max(1, end - start), line, start + 1, message);
         }
 
+        // Записывает пары «имя, текст» в SQF-массив и передаёт его игровой функции fn_playDialog через remoteExec.
         internal static string Scene(IList<Reply> replies)
         {
             var script = new StringBuilder("private _lines = [").AppendLine();
@@ -141,15 +152,15 @@ namespace ArmaDialogueEditor
                 .AppendLine("[_lines] remoteExec [\"fn_playDialog\", 0];").ToString();
         }
 
+        // Экранирует разметку субтитров для cutText и удваивает кавычки для строкового литерала SQF.
         private static string StructuredString(string value)
         {
             return "\"" + value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;")
                 .Replace("\"", "\"\"") + "\"";
         }
 
-        internal static string Init(GameStyle style)
-        {
-            return string.Format(CultureInfo.InvariantCulture, @"fn_playDialog = {{
+        // Шаблон функции для init.sqf. На машинах с интерфейсом она выводит реплики по очереди, выдерживая паузу между ними.
+        private const string InitTemplate = @"fn_playDialog = {{
     if (!hasInterface) exitWith {{}};
     params [[""_lines"", []]];
     if (_lines isEqualTo []) exitWith {{}};
@@ -163,8 +174,69 @@ namespace ArmaDialogueEditor
         cutText [_structuredString, ""PLAIN DOWN"", 1, true, true];
         if (_forEachIndex < (count _lines - 1)) then {{ sleep {4:0.##}; }};
     }} forEach _lines;
-}};
-", style.ActorSize, HtmlColor(style.ActorColor), style.TextSize, HtmlColor(style.TextColor), style.Pause);
+}};";
+
+        // Форматирует размеры и паузу с десятичной точкой независимо от выбранного языка редактора.
+        internal static string Init(GameStyle style)
+        {
+            return string.Format(CultureInfo.InvariantCulture, InitTemplate, style.ActorSize,
+                HtmlColor(style.ActorColor), style.TextSize, HtmlColor(style.TextColor), style.Pause) + Environment.NewLine;
+        }
+
+        private static Regex CreateInitPattern()
+        {
+            // Use the export template to recognize both older and newly generated blocks.
+            string block = string.Format(CultureInfo.InvariantCulture, InitTemplate,
+                "@ACTOR_SIZE@", "@ACTOR_COLOR@", "@TEXT_SIZE@", "@TEXT_COLOR@", "@PAUSE@");
+            string pattern = Regex.Escape(block.Replace("\r\n", "\n")).Replace(@"\n", @"\r?\n");
+            const string number = @"(?<value>[0-9]{1,3}(?:\.[0-9]{1,2})?)";
+            const string color = @"(?<value>#[0-9a-fA-F]{6})";
+            pattern = pattern.Replace("@ACTOR_SIZE@", number).Replace("@ACTOR_COLOR@", color)
+                .Replace("@TEXT_SIZE@", number).Replace("@TEXT_COLOR@", color).Replace("@PAUSE@", number);
+
+            // Consume SQF comments and strings before looking for a definition.
+            return new Regex(@"(?:(?:^|\A\uFEFF)[ \t]*" + pattern +
+                @")|//[^\r\n]*|/\*[\s\S]*?(?:\*/|\z)|""(?:[^""]|"""")*(?:""|\z)|'(?:[^']|'')*(?:'|\z)",
+                RegexOptions.Multiline);
+        }
+
+        // Обновляет настройки только при единственном совпадении с шаблоном, чтобы сохранить остальной код миссии.
+        internal static bool TryUpdateInit(string source, GameStyle style, out string updated)
+        {
+            updated = source;
+            CaptureCollection values = null;
+            foreach (Match match in InitBlocks.Matches(source))
+            {
+                if (!match.Groups["value"].Success)
+                    continue;
+                if (values != null)
+                    return false;
+                values = match.Groups["value"].Captures;
+            }
+            if (values == null)
+                return false;
+
+            string[] desired = {
+                style.ActorSize.ToString("0.##", CultureInfo.InvariantCulture), HtmlColor(style.ActorColor),
+                style.TextSize.ToString("0.##", CultureInfo.InvariantCulture), HtmlColor(style.TextColor),
+                style.Pause.ToString("0.##", CultureInfo.InvariantCulture)
+            };
+            StringBuilder result = null;
+            // Замены идут с конца блока, чтобы изменение длины числа не сдвинуло позиции ещё не обработанных значений.
+            for (int i = desired.Length - 1; i >= 0; i--)
+            {
+                Capture value = values[i];
+                string current = value.Value[0] == '#' ? value.Value :
+                    decimal.Parse(value.Value, CultureInfo.InvariantCulture).ToString("0.##", CultureInfo.InvariantCulture);
+                if (string.Equals(current, desired[i], StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (result == null)
+                    result = new StringBuilder(source);
+                result.Remove(value.Index, value.Length).Insert(value.Index, desired[i]);
+            }
+            if (result != null)
+                updated = result.ToString();
+            return true;
         }
 
         internal static string HtmlColor(Color color)

@@ -6,6 +6,7 @@ using System.Windows.Forms;
 
 namespace ArmaDialogueEditor
 {
+    // Поле черновика хранит позиции начал строк и использует их для навигации и отрисовки ошибок.
     internal sealed class DialogueTextBox : RichTextBox
     {
         internal Color ErrorColor { get; set; }
@@ -39,6 +40,7 @@ namespace ArmaDialogueEditor
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
 
+        // Перестраиваем индекс до вызова обработчиков TextChanged, чтобы проверка видела актуальные номера строк.
         protected override void OnTextChanged(EventArgs e)
         {
             string source = Text;
@@ -65,12 +67,14 @@ namespace ArmaDialogueEditor
             return errorLines.Contains(lineNumber);
         }
 
+        // При точном совпадении индекс переводится в номер строки. Иначе позиция вставки уже равна номеру содержащей строки.
         internal int LineAt(int characterIndex)
         {
             int index = lineStarts.BinarySearch(characterIndex);
             return index >= 0 ? index + 1 : ~index;
         }
 
+        // Передаёт номер и вертикальные границы каждой видимой логической строки с учётом переноса по словам.
         internal void VisitVisibleLines(Action<int, int, int> visit)
         {
             if (!IsHandleCreated || ClientSize.Height <= 0)
@@ -134,6 +138,7 @@ namespace ArmaDialogueEditor
         }
     }
 
+    // Левая полоса рисует номера по координатам текстового поля, чтобы они совпадали с репликами при прокрутке.
     internal sealed class LineNumberMargin : Control
     {
         private readonly DialogueTextBox document;
@@ -154,6 +159,7 @@ namespace ArmaDialogueEditor
             RefreshNumbers();
         }
 
+        // Ширину полосы задаёт ширина самого большого номера в текущем шрифте.
         internal void RefreshNumbers()
         {
             int width = TextRenderer.MeasureText(document.LineCount.ToString(), document.Font).Width + 12;
